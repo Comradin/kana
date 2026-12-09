@@ -1,0 +1,27 @@
+[package]
+name = "kana-anki"
+version = "0.1.0"
+edition = "2021"
+description = "Review Anki decks in the terminal, with large Japanese text via the Kitty graphics protocol"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[dependencies]
+# Anki's own Rust core: the same scheduler (incl. FSRS), card rendering and
+# database code as Anki desktop. Keep the tag in step with your Anki version.
+anki = { git = "https://github.com/ankitects/anki", tag = "26.09.5" }
+anki_proto = { git = "https://github.com/ankitects/anki", tag = "26.09.5" }
+# rslib needs these tokio features but does not enable all of them itself.
+tokio = { version = "1", features = ["io-util", "fs", "rt-multi-thread", "macros"] }
+ab_glyph = "0.2"
+anyhow = "1"
+base64 = "0.22"
+clap = { version = "4", features = ["derive"] }
+crossterm = "0.29"
+dirs = "6"
+flate2 = "1"
+regex = "1"
+unicode-width = "0.2"
+
+[profile.release]
+strip = true

@@ -7,3 +7,4 @@ words/
 # Private word lists never belong in this public repository (see README)
 /*.csv
 /*.tsv
+kana-anki/target/

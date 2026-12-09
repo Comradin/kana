@@ -1,0 +1,110 @@
+# kana-anki
+
+Review your Anki decks in the terminal. Short Japanese text on a card (a word
+in kanji or kana) is drawn large as an image with the Kitty graphics protocol
+(Ghostty, Kitty, WezTerm), in Noto Sans JP; other terminals show it as bold
+text.
+
+Prototype. Runs on Linux, macOS and Windows.
+
+## How it works
+
+kana-anki opens your `collection.anki2` with **Anki's own Rust core**
+([rslib](https://github.com/ankitects/anki/tree/main/rslib), the code that runs
+inside Anki desktop). So:
+
+- Scheduling is exactly Anki's: your deck presets (learning steps, relearning
+  steps, easy interval, daily limits, burying) and FSRS if you turned it on.
+  The intervals on the four buttons are the ones Anki would show.
+- Reviews are written like Anki writes them (review log, FSRS memory state,
+  "needs sync" marker), so the next sync from Anki desktop or AnkiDroid takes
+  them to AnkiWeb.
+- Card templates are rendered by Anki itself, including furigana and cloze.
+
+### Keeping your collection safe
+
+- Anki desktop locks the collection while it is open, and so does kana-anki.
+  If Anki is running, kana-anki refuses to open the collection and tells you
+  so; the two never write at the same time. **Close Anki before reviewing in
+  the terminal, then sync in Anki afterwards.**
+- Before every session kana-anki copies the collection to its own backup
+  folder and keeps the ten newest copies (`~/.local/share/kana-anki/backups`,
+  `~/Library/Application Support/kana-anki/backups`, or
+  `%LOCALAPPDATA%\kana-anki\backups`).
+- `--try-copy` reviews a throwaway copy: nothing you answer is saved. Use it
+  for a first try.
+- The Anki core version is pinned in `Cargo.toml` (currently 26.09.5). If your
+  Anki desktop is newer and has changed the database format, kana-anki says
+  so instead of opening it; bump the tag then.
+
+## Usage
+
+```sh
+kana-anki                        # profile "User 1"
+kana-anki --profile Marcus       # another Anki profile
+kana-anki --collection path/to/collection.anki2
+kana-anki --try-copy             # practise on a copy
+kana-anki --graphics text        # no images
+kana-anki --text-color 202020    # dark text for a light terminal theme
+kana-anki --font ~/fonts/MPLUSRounded1c-Regular.ttf
+```
+
+The profile folder is the one Anki uses: `~/.local/share/Anki2` (Linux),
+`~/Library/Application Support/Anki2` (macOS), `%APPDATA%\Anki2` (Windows), or
+`$ANKI_BASE`.
+
+Keys:
+
+| Screen | Keys |
+| --- | --- |
+| Deck list | ↑/↓ or j/k choose, ←/→ fold sub-decks, Enter study, r refresh, q quit |
+| Question | Space/Enter show answer |
+| Answer | 1 Again, 2 Hard, 3 Good, 4 Easy, Space/Enter Good |
+| Always | u undo last answer, q back to the deck list, Ctrl-C quit |
+
+When only learning cards remain (for example a card you answered Again, due
+in a minute), the screen waits and shows the card as soon as it is due.
+
+Which text is drawn large: the first line of each side, if it is at most 16
+characters, contains Japanese and no Latin letters (`日本語`, `ありがとう`, `猫`
+from `猫[ねこ]`; not `にほんご – Japanisch`). Furigana are shown as text below.
+
+Not supported yet: audio, images (shown as `[image]`), type-in answers, sync
+from the terminal (AnkiWeb sync is in rslib and could be added), editing.
+
+## Building
+
+Needs a recent stable Rust (Anki 26.09 is built with 1.97) and `protoc`, the Protocol
+Buffers compiler, which Anki's core needs at build time:
+
+- Linux: `sudo apt install protobuf-compiler` (or your distribution's package)
+- macOS: `brew install protobuf`
+- Windows: `winget install protobuf` (or download from the
+  [protobuf releases](https://github.com/protocolbuffers/protobuf/releases)
+  and set `PROTOC` to `protoc.exe`)
+
+```sh
+cd kana-anki
+cargo build --release      # first build takes a few minutes
+./target/release/kana-anki --try-copy
+```
+
+`Cargo.lock` is Anki's own lock file for the pinned tag, so the Anki core
+builds with the dependency versions it was released with.
+
+To try it without your own collection:
+
+```sh
+./target/release/kana-anki --make-demo /tmp/demo.anki2
+./target/release/kana-anki --collection /tmp/demo.anki2
+```
+
+The demo deck has FSRS on, learning steps 1m 10m, relearning steps 5m 10m and
+an easy interval of 4 days.
+
+## Licence
+
+kana-anki links Anki's core, which is licensed under the GNU AGPL 3.0 or
+later, so kana-anki is licensed under the AGPL 3.0 or later too (the rest of
+this repository stays MIT). The bundled Noto Sans JP font is under the SIL Open
+Font License 1.1 (`../fyne/fonts/OFL-NotoSansCJK.txt`).
