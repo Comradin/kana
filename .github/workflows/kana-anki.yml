@@ -1,0 +1,62 @@
+name: kana-anki
+
+on:
+  pull_request:
+    paths:
+      - "kana-anki/**"
+      - "fyne/fonts/NotoSansJP-Regular.otf"
+      - ".github/workflows/kana-anki.yml"
+  push:
+    branches: [main]
+    paths:
+      - "kana-anki/**"
+      - "fyne/fonts/NotoSansJP-Regular.otf"
+      - ".github/workflows/kana-anki.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-14, windows-2022]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: kana-anki
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: kana-anki
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --locked -- -D warnings
+
+      - name: Test
+        run: cargo test --locked
+
+      - name: Build release
+        run: cargo build --locked --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kana-anki-${{ runner.os }}
+          path: |
+            kana-anki/target/release/kana-anki
+            kana-anki/target/release/kana-anki.exe
+          if-no-files-found: error

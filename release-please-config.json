@@ -54,6 +54,9 @@
           "section": "Chores",
           "hidden": true
         }
+      ],
+      "exclude-paths": [
+        "kana-anki"
       ]
     }
   }

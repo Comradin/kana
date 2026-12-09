@@ -10,6 +10,10 @@ Kana is an interactive typing game that helps you learn Japanese Hiragana and Ka
 
 Kana is a Fyne v2 desktop app (`kana-desktop`).
 
+[`kana-anki`](kana-anki/README.md) is a separate terminal tool (Rust) for reviewing your Anki
+decks, with large Japanese text via the Kitty graphics protocol. It is not part of the game's
+releases.
+
 ## Features
 
 ### Core Gameplay
