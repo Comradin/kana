@@ -28,9 +28,8 @@ inside Anki desktop). So:
   so; the two never write at the same time. **Close Anki before reviewing in
   the terminal, then sync in Anki afterwards.**
 - Before every session kana-anki copies the collection to its own backup
-  folder and keeps the ten newest copies (`~/.local/share/kana-anki/backups`,
-  `~/Library/Application Support/kana-anki/backups`, or
-  `%LOCALAPPDATA%\kana-anki\backups`).
+  folder and keeps the ten newest copies (`backups/` in kana-anki's data
+  folder, see below).
 - `--try-copy` reviews a throwaway copy: nothing you answer is saved. Use it
   for a first try.
 - The Anki core version is pinned in `Cargo.toml` (currently 26.09.5). If your
@@ -75,9 +74,13 @@ it: `~/.local/share/Anki2` (Linux; also the Flatpak's
 "User 1", or the only profile there is; with several, pick one with `--profile`.
 
 No Anki on this computer? Then kana-anki keeps a collection of its own
-(`~/.local/share/kana-anki/collection.anki2`, `~/Library/Application
-Support/kana-anki/…` or `%LOCALAPPDATA%\kana-anki\…`), created by the first
+(`collection.anki2` in its data folder), created by the first
 `kana-anki --import deck.apkg`. Plain `kana-anki` then opens it.
+
+kana-anki's data folder (own collection, backups) is
+`$XDG_DATA_HOME/kana-anki`, else `~/.local/share/kana-anki`, on Linux **and
+macOS**, and `%LOCALAPPDATA%\kana-anki` on Windows. It has no config folder;
+everything is set with command-line options.
 
 Keys:
 
