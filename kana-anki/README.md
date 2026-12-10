@@ -131,7 +131,9 @@ either. Unlocking happens when kana-anki shows the deck list.
 
 Which text is drawn large: the first line of each side, if it is at most 16
 characters, contains Japanese and no Latin letters (`日本語`, `ありがとう`, `猫`
-from `猫[ねこ]`; not `にほんご – Japanisch`). Furigana are shown as text below.
+with `猫[ねこ]`; not `にほんご – Japanisch`). Furigana (Anki's `漢字[かんじ]`
+syntax or `{{furigana:…}}`) are drawn small above the kanji in the image, and
+as `漢字(かんじ)` with the reading in grey in plain text.
 
 Not supported yet: audio, images (shown as `[image]`), type-in answers, sync
 from the terminal (AnkiWeb sync is in rslib and could be added), editing.

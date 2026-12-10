@@ -22,13 +22,17 @@ static AV: LazyLock<Regex> =
 static ENTITY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);").unwrap());
 static READING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[[^\]]*\]").unwrap());
+/// Anki's furigana syntax: base text up to the previous space, then the
+/// reading in brackets: "日本語[にほんご]", " 四[よん]".
+static RUBY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"([^\s\[\]]+)\[([^\]]*)\]").unwrap());
 
 /// One side of a card, ready for the terminal.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Side {
-    /// Short Japanese text to show large (first line of the side), if any.
+    /// Short Japanese text to show large (first line of the side), if any,
+    /// still with its furigana ("四[よん]").
     pub big: Option<String>,
-    /// The remaining lines (and the big line's readings, if it had any).
+    /// The remaining lines, also with furigana where the card has them.
     pub lines: Vec<String>,
 }
 
@@ -47,12 +51,7 @@ pub fn side(html: &str) -> Side {
     let mut rest = Vec::new();
     for line in lines {
         if big.is_none() && rest.is_empty() && is_big_candidate(&line) {
-            let plain = READING.replace_all(&line, "").trim().to_string();
-            if plain != line {
-                // Furigana: show the readings below the big text.
-                rest.push(line.clone());
-            }
-            big = Some(plain);
+            big = Some(line);
         } else {
             rest.push(line);
         }
@@ -68,6 +67,39 @@ fn is_big_candidate(line: &str) -> bool {
         && n <= 16
         && plain.chars().any(is_japanese)
         && !plain.chars().any(|c| c.is_alphabetic() && !is_japanese(c))
+}
+
+/// Splits a line into text and furigana: "四[よん] / 四[し]" becomes
+/// [("四", "よん"), (" / ", -), ("四", "し")]. A "[" with nothing before it
+/// (like "[image]") stays text.
+pub fn ruby_segments(line: &str) -> Vec<(String, Option<String>)> {
+    let mut segs: Vec<(String, Option<String>)> = Vec::new();
+    let mut last = 0;
+    for c in RUBY.captures_iter(line) {
+        let m = c.get(0).unwrap();
+        let mut text = &line[last..m.start()];
+        // The space that only marks where a ruby group starts (Anki drops
+        // it): "日本語を 勉強[べんきょう]" reads "日本語を勉強". Spaces next to
+        // other text ("四 / 四") stay.
+        if let Some(before) = text.strip_suffix(' ') {
+            if before.chars().last().is_some_and(is_japanese) {
+                text = before;
+            }
+        }
+        if !text.is_empty() {
+            segs.push((text.to_string(), None));
+        }
+        let reading = c[2].trim();
+        segs.push((
+            c[1].to_string(),
+            (!reading.is_empty()).then(|| reading.to_string()),
+        ));
+        last = m.end();
+    }
+    if last < line.len() {
+        segs.push((line[last..].to_string(), None));
+    }
+    segs
 }
 
 pub fn is_japanese(c: char) -> bool {
@@ -151,10 +183,35 @@ mod tests {
     }
 
     #[test]
-    fn furigana_is_kept_as_text_line() {
+    fn furigana_stays_with_the_big_text() {
         let s = side("<ruby>猫<rt>ねこ</rt></ruby>");
-        assert_eq!(s.big.as_deref(), Some("猫"));
-        assert_eq!(s.lines, vec!["猫[ねこ]"]);
+        assert_eq!(s.big.as_deref(), Some("猫[ねこ]"));
+        assert!(s.lines.is_empty());
+        let s = side("四[よん] / 四[し]");
+        assert_eq!(s.big.as_deref(), Some("四[よん] / 四[し]"));
+    }
+
+    #[test]
+    fn splits_furigana() {
+        let seg = |b: &str, r: Option<&str>| (b.to_string(), r.map(str::to_string));
+        assert_eq!(
+            ruby_segments("四[よん] / 四[し]"),
+            vec![
+                seg("四", Some("よん")),
+                seg(" / ", None),
+                seg("四", Some("し"))
+            ]
+        );
+        assert_eq!(
+            ruby_segments("日本語[にほんご]を 勉強[べんきょう]する"),
+            vec![
+                seg("日本語", Some("にほんご")),
+                seg("を", None),
+                seg("勉強", Some("べんきょう")),
+                seg("する", None)
+            ]
+        );
+        assert_eq!(ruby_segments("[image] x"), vec![seg("[image] x", None)]);
     }
 
     #[test]
