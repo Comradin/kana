@@ -31,8 +31,15 @@ pub struct Gate {
     pub days: u32,
 }
 
-/// Lesson sub-deck names: L1, L01, L025 …
-static LESSON_DECK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^L(\d{1,3})$").unwrap());
+/// Lesson sub-deck names: L01, L1, Lektion 01, Lesson 4, Kapitel 3, 第4課 …
+/// Other sub-decks (Zahlen, Zusatzvokabular) are not lessons and are left
+/// alone.
+static LESSON_DECK: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?i)^(?:l|lektion|lesson|lection|kapitel|chapter|unit|第)[\s_\-\.]*0*(\d{1,3})(?:課)?$",
+    )
+    .unwrap()
+});
 
 /// Field names that hold a lesson number.
 static LESSON_FIELD: LazyLock<Regex> = LazyLock::new(|| {
@@ -82,6 +89,10 @@ pub fn lesson_of(fields: &[(&str, &str)], tags: &[String]) -> Option<(u32, Strin
         }
     }
     None
+}
+
+fn leaf(name: &str) -> &str {
+    name.rsplit_once("::").map_or(name, |(_, l)| l)
 }
 
 pub fn lesson_deck_name(parent: &str, n: u32) -> String {
@@ -285,6 +296,8 @@ fn gather_by_deck(col: &mut Collection, deck_id: DeckId) -> Result<()> {
 pub struct Lesson {
     pub deck_id: DeckId,
     pub number: u32,
+    /// Full deck name, e.g. "Japanisch::Lektion 04".
+    pub name: String,
     pub locked: bool,
     pub known: usize,
     pub total: usize,
@@ -325,6 +338,7 @@ pub fn lessons(col: &mut Collection, gate: Gate) -> Result<BTreeMap<String, Vec<
         groups.entry(parent.to_string()).or_default().push(Lesson {
             deck_id: id,
             number,
+            name: name.clone(),
             locked: is_locked(&deck),
             known,
             total,
@@ -340,7 +354,7 @@ pub fn lessons(col: &mut Collection, gate: Gate) -> Result<BTreeMap<String, Vec<
 /// enough. Returns messages for what was opened.
 pub fn unlock_ready(col: &mut Collection, gate: Gate) -> Result<Vec<String>> {
     let mut msgs = Vec::new();
-    for (parent, list) in lessons(col, gate)? {
+    for list in lessons(col, gate)?.into_values() {
         for i in 1..list.len() {
             let (prev, cur) = (&list[i - 1], &list[i]);
             if !cur.locked {
@@ -351,10 +365,10 @@ pub fn unlock_ready(col: &mut Collection, gate: Gate) -> Result<Vec<String>> {
             }
             set_locked(col, cur.deck_id, false)?;
             msgs.push(format!(
-                "{} unlocked: {:.0} % of L{:02} known.",
-                lesson_deck_name(&parent, cur.number),
+                "{} unlocked: {:.0} % of {} known.",
+                cur.name,
                 prev.share() * 100.0,
-                prev.number
+                leaf(&prev.name)
             ));
             // The new lesson starts unknown, so the chain stops here.
             break;
@@ -363,17 +377,29 @@ pub fn unlock_ready(col: &mut Collection, gate: Gate) -> Result<Vec<String>> {
     Ok(msgs)
 }
 
+/// Locks or opens a lesson deck and every deck below it (e.g. a lesson's
+/// "Zusatzvokabular"): Anki applies a deck's new card limit only to its own
+/// cards when you study a parent deck, so sub-decks need the limit too.
 pub fn set_locked(col: &mut Collection, deck_id: DeckId, locked: bool) -> Result<()> {
-    let mut deck = (*col.get_deck(deck_id)?.context("deck vanished")?).clone();
-    set_limit(&mut deck, locked);
-    col.update_deck(&mut deck)?;
+    let name = col
+        .get_deck(deck_id)?
+        .context("deck vanished")?
+        .human_name();
+    let prefix = format!("{name}::");
+    for (id, n) in col.get_all_normal_deck_names(false)? {
+        if id == deck_id || n.starts_with(&prefix) {
+            let mut deck = (*col.get_deck(id)?.context("deck vanished")?).clone();
+            set_limit(&mut deck, locked);
+            col.update_deck(&mut deck)?;
+        }
+    }
     Ok(())
 }
 
 /// Opens `deck_id` and every lesson before it, or locks it and every lesson
 /// after it (the lesson key in the deck list).
 pub fn toggle(col: &mut Collection, gate: Gate, deck_id: DeckId) -> Result<Option<String>> {
-    for (parent, list) in lessons(col, gate)? {
+    for list in lessons(col, gate)?.into_values() {
         let Some(pos) = list.iter().position(|l| l.deck_id == deck_id) else {
             continue;
         };
@@ -384,11 +410,11 @@ pub fn toggle(col: &mut Collection, gate: Gate, deck_id: DeckId) -> Result<Optio
             list[..=pos].iter().collect()
         };
         for l in range {
-            if l.locked != lock {
-                set_locked(col, l.deck_id, lock)?;
-            }
+            // Also when the lesson itself is right already: its sub-decks
+            // may not be.
+            set_locked(col, l.deck_id, lock)?;
         }
-        let name = lesson_deck_name(&parent, list[pos].number);
+        let name = &list[pos].name;
         return Ok(Some(if lock {
             format!("Locked {name} and the lessons after it.")
         } else {
@@ -489,8 +515,21 @@ mod tests {
         );
         assert_eq!(list[0].share(), 1.0);
 
+        // A sub-deck of a lesson ("Zusatzvokabular") follows its lesson.
+        let extra = col
+            .get_or_create_normal_deck("Japanisch::Vokabeln::L03::Extra")
+            .unwrap();
+        let basic = col.get_notetype_by_name("Basic").unwrap().unwrap();
+        let mut note = basic.new_note();
+        note.set_field(0, "犬").unwrap();
+        col.add_note(&mut note, extra.id).unwrap();
+
         // Locking L02 locks what follows; opening L03 opens what is before.
         toggle(&mut col, gate, list[1].deck_id).unwrap();
+        col.set_current_deck(did).unwrap();
+        // L01 is in review now: only the 2 cards without a lesson are new,
+        // not the extra card of L03.
+        assert_eq!(col.get_queued_cards(100, false).unwrap().new_count, 2);
         let after = &lessons(&mut col, gate).unwrap()["Japanisch::Vokabeln"];
         assert_eq!(
             after.iter().map(|l| l.locked).collect::<Vec<_>>(),
@@ -502,6 +541,26 @@ mod tests {
 
         col.close(None).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn lesson_deck_names() {
+        for (name, n) in [
+            ("L01", 1),
+            ("L26", 26),
+            ("Lektion 01", 1),
+            ("lektion_25", 25),
+            ("Lesson 4", 4),
+            ("第4課", 4),
+        ] {
+            let c = LESSON_DECK
+                .captures(name)
+                .unwrap_or_else(|| panic!("{name}"));
+            assert_eq!(c[1].parse::<u32>().unwrap(), n);
+        }
+        for name in ["Zahlen", "Zusatzvokabular", "Lektionen", "Kana"] {
+            assert!(!LESSON_DECK.is_match(name), "{name}");
+        }
     }
 
     #[test]

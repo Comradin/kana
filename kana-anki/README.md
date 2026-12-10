@@ -101,8 +101,11 @@ new cards come only from the lessons you have unlocked, and the next lesson
 unlocks when the one before it is known well enough. Reviews of all unlocked
 lessons keep coming.
 
-Lessons are sub-decks named `L01`, `L02`, … (any number) under one deck,
-e.g. `Minna::L01`. Build your own deck that way, or split an existing one by
+Lessons are sub-decks named `L01`, `Lektion 01`, `Lesson 1`, `Kapitel 1` or
+`第1課` (any number) under one deck, e.g. `Minna::L26` or
+`Japanisch::Lektion 04`. Other sub-decks there (`Zahlen`) are not lessons and
+are not locked; a lesson's own sub-decks (`Lektion 06::Zusatzvokabular`) are
+locked and opened with it. Build your own deck that way, or split an existing one by
 a lesson field (named Lesson, Lektion, Chapter, Kapitel, 課, …) or by lesson
 tags (`L04`, `lesson_4`, `Lektion-04`, `Minna::04`, `第4課`, …):
 
