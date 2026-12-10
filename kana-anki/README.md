@@ -47,7 +47,26 @@ kana-anki --try-copy             # practise on a copy
 kana-anki --graphics text        # no images
 kana-anki --text-color 202020    # dark text for a light terminal theme
 kana-anki --font ~/fonts/MPLUSRounded1c-Regular.ttf
+kana-anki --import Minna_No_Nihongo.apkg     # add a shared deck, then review
 ```
+
+### Shared decks (.apkg)
+
+A deck downloaded from [AnkiWeb's shared decks](https://ankiweb.net/shared/decks)
+is a `.apkg` package, not a collection, so it cannot be opened with
+`--collection`. Import it instead, like Anki's File > Import:
+
+```sh
+kana-anki --import Minna_No_Nihongo_2_vocab.apkg                 # into your Anki profile
+kana-anki --import deck.apkg --collection ~/japanisch.anki2      # into a new collection of its own
+```
+
+New notes are added, notes you already have are updated if the package has
+a newer version, and your deck presets and review history stay as they are.
+Importing the same package again adds nothing. The import goes into your
+collection, so it shows up in Anki desktop and syncs like any other change
+(the usual backup is taken first). With `--try-copy` it goes into the
+throwaway copy only.
 
 The profile folder is the one Anki uses: `~/.local/share/Anki2` (Linux),
 `~/Library/Application Support/Anki2` (macOS), `%APPDATA%\Anki2` (Windows), or
