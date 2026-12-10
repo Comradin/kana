@@ -23,9 +23,10 @@ struct Args {
     #[arg(long, short)]
     collection: Option<PathBuf>,
 
-    /// Anki profile name, used when --collection is not given.
-    #[arg(long, short, default_value = "User 1")]
-    profile: String,
+    /// Anki profile name, used when --collection is not given. Defaults to
+    /// "User 1", or the only profile there is.
+    #[arg(long, short)]
+    profile: Option<String>,
 
     /// Review a throwaway copy of the collection instead of the real one.
     /// Nothing you answer is saved. Good for a first try.
@@ -65,15 +66,27 @@ fn main() -> Result<()> {
         return Ok(());
     }
 
+    let mut own_note = None;
     let path = match args.collection {
         Some(p) => p,
-        None => collection::default_collection_path(&args.profile)?,
+        None => {
+            match collection::default_collection(args.profile.as_deref(), args.import.is_some())? {
+                collection::Choice::Anki(p) => p,
+                collection::Choice::Own(p) => {
+                    own_note = Some("kana-anki's own collection (no Anki profile found)");
+                    p
+                }
+            }
+        }
     };
     let color = glyphs::parse_hex_color(&args.text_color)?;
     let font = glyphs::load_font(args.font.as_deref())?;
     let graphics = kitty::resolve(args.graphics);
 
     let mut opened = collection::open(&path, args.try_copy, args.import.is_some())?;
+    if let Some(n) = own_note {
+        opened.note = format!("{n} · {}", opened.note);
+    }
     if let Some(apkg) = &args.import {
         match collection::import_apkg(&mut opened.col, apkg) {
             Ok(summary) => opened.note = format!("{summary} · {}", opened.note),

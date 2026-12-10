@@ -57,7 +57,7 @@ is a `.apkg` package, not a collection, so it cannot be opened with
 `--collection`. Import it instead, like Anki's File > Import:
 
 ```sh
-kana-anki --import Minna_No_Nihongo_2_vocab.apkg                 # into your Anki profile
+kana-anki --import Minna_No_Nihongo_2_vocab.apkg                 # into your Anki profile (or kana-anki's own collection)
 kana-anki --import deck.apkg --collection ~/japanisch.anki2      # into a new collection of its own
 ```
 
@@ -68,9 +68,16 @@ collection, so it shows up in Anki desktop and syncs like any other change
 (the usual backup is taken first). With `--try-copy` it goes into the
 throwaway copy only.
 
-The profile folder is the one Anki uses: `~/.local/share/Anki2` (Linux),
-`~/Library/Application Support/Anki2` (macOS), `%APPDATA%\Anki2` (Windows), or
-`$ANKI_BASE`.
+Without `--collection`, kana-anki looks for your Anki profile where Anki keeps
+it: `~/.local/share/Anki2` (Linux; also the Flatpak's
+`~/.var/app/net.ankiweb.Anki/data/Anki2`), `~/Library/Application Support/Anki2`
+(macOS), `%APPDATA%\Anki2` (Windows), or `$ANKI_BASE`. It takes profile
+"User 1", or the only profile there is; with several, pick one with `--profile`.
+
+No Anki on this computer? Then kana-anki keeps a collection of its own
+(`~/.local/share/kana-anki/collection.anki2`, `~/Library/Application
+Support/kana-anki/…` or `%LOCALAPPDATA%\kana-anki\…`), created by the first
+`kana-anki --import deck.apkg`. Plain `kana-anki` then opens it.
 
 Keys:
 

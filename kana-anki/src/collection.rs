@@ -26,24 +26,37 @@ pub struct Opened {
     pub created: Option<PathBuf>,
 }
 
-/// The Anki base folder, as Anki desktop uses it:
-/// Linux ~/.local/share/Anki2, macOS ~/Library/Application Support/Anki2,
-/// Windows %APPDATA%\Anki2.
-pub fn anki_base() -> Result<PathBuf> {
+/// Anki base folders to look in, as Anki desktop uses them:
+/// `$ANKI_BASE`, else Linux ~/.local/share/Anki2 (and the Flatpak's
+/// ~/.var/app/net.ankiweb.Anki/data/Anki2), macOS
+/// ~/Library/Application Support/Anki2, Windows %APPDATA%\Anki2.
+pub fn anki_bases() -> Vec<PathBuf> {
     if let Some(base) = std::env::var_os("ANKI_BASE") {
-        return Ok(PathBuf::from(base));
+        return vec![PathBuf::from(base)];
     }
-    let data = dirs::data_dir().context("cannot find the user data folder")?;
-    Ok(data.join("Anki2"))
+    let mut bases = Vec::new();
+    if let Some(data) = dirs::data_dir() {
+        bases.push(data.join("Anki2"));
+    }
+    if cfg!(target_os = "linux") {
+        if let Some(home) = dirs::home_dir() {
+            bases.push(home.join(".var/app/net.ankiweb.Anki/data/Anki2"));
+        }
+    }
+    bases
 }
 
-pub fn default_collection_path(profile: &str) -> Result<PathBuf> {
-    let base = anki_base()?;
-    let path = base.join(profile).join("collection.anki2");
-    if path.exists() {
-        return Ok(path);
-    }
-    let profiles: Vec<String> = fs::read_dir(&base)
+/// kana-anki's own collection, used when there is no Anki on this computer.
+pub fn own_collection_path() -> Result<PathBuf> {
+    Ok(dirs::data_local_dir()
+        .context("cannot find the local data folder")?
+        .join("kana-anki")
+        .join("collection.anki2"))
+}
+
+/// Profiles (folders with a collection.anki2) in an Anki base folder.
+fn profiles_in(base: &Path) -> Vec<String> {
+    let mut found: Vec<String> = fs::read_dir(base)
         .map(|rd| {
             rd.filter_map(|e| e.ok())
                 .filter(|e| e.path().join("collection.anki2").exists())
@@ -51,16 +64,64 @@ pub fn default_collection_path(profile: &str) -> Result<PathBuf> {
                 .collect()
         })
         .unwrap_or_default();
-    if profiles.is_empty() {
+    found.sort();
+    found
+}
+
+pub enum Choice {
+    /// An Anki profile's collection.
+    Anki(PathBuf),
+    /// kana-anki's own collection (no Anki profile on this computer).
+    Own(PathBuf),
+}
+
+/// Picks the collection when --collection is not given:
+/// 1. the named profile (default "User 1") in one of the Anki folders;
+/// 2. without --profile, the only profile there is, if there is one;
+/// 3. without any Anki profile, kana-anki's own collection, if it exists or
+///    `create` is set (importing a deck creates it).
+pub fn default_collection(profile: Option<&str>, create: bool) -> Result<Choice> {
+    let bases = anki_bases();
+    let wanted = profile.unwrap_or("User 1");
+    for base in &bases {
+        let path = base.join(wanted).join("collection.anki2");
+        if path.exists() {
+            return Ok(Choice::Anki(path));
+        }
+    }
+    let found: Vec<(PathBuf, String)> = bases
+        .iter()
+        .flat_map(|b| profiles_in(b).into_iter().map(move |p| (b.clone(), p)))
+        .collect();
+    if profile.is_none() && found.len() == 1 {
+        let (base, name) = &found[0];
+        return Ok(Choice::Anki(base.join(name).join("collection.anki2")));
+    }
+    if !found.is_empty() {
+        let list: Vec<String> = found
+            .iter()
+            .map(|(b, p)| format!("  {p}  ({})", b.display()))
+            .collect();
         bail!(
-            "no Anki collection found at {}.\nPass --collection <path to collection.anki2>.",
-            path.display()
+            "no Anki profile \"{wanted}\". Found:\n{}\nPass --profile <name>.",
+            list.join("\n")
         );
     }
+    let own = own_collection_path()?;
+    if own.exists() || create {
+        if let Some(dir) = own.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        return Ok(Choice::Own(own));
+    }
+    let looked: Vec<String> = bases.iter().map(|b| format!("  {}", b.display())).collect();
     bail!(
-        "no profile \"{profile}\" in {}.\nFound profiles: {}\nPass --profile <name>.",
-        base.display(),
-        profiles.join(", ")
+        "no Anki collection found. Looked in:\n{}\n\
+         To start without Anki, import a deck; kana-anki then keeps its own collection at\n  {}\n\
+         e.g.  kana-anki --import deck.apkg\n\
+         Or pass --collection <path to collection.anki2>, or set ANKI_BASE.",
+        looked.join("\n"),
+        own.display()
     )
 }
 
@@ -310,6 +371,44 @@ mod tests {
     use anki::search::SearchNode;
 
     use super::*;
+
+    /// The only test that changes environment variables.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn picks_default_collection() {
+        let dir = std::env::temp_dir().join(format!("kana-anki-env-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let base = dir.join("Anki2");
+        fs::create_dir_all(&base).unwrap();
+        std::env::set_var("ANKI_BASE", &base);
+        std::env::set_var("XDG_DATA_HOME", dir.join("data"));
+
+        // No Anki profile and no own collection: explain, unless importing.
+        let err = default_collection(None, false).err().unwrap().to_string();
+        assert!(err.contains("--import"), "{err}");
+        let Choice::Own(own) = default_collection(None, true).unwrap() else {
+            panic!("expected own collection");
+        };
+        assert!(own.ends_with("kana-anki/collection.anki2"));
+
+        // A single profile with another name is used without --profile.
+        fs::create_dir_all(base.join("Marcus")).unwrap();
+        fs::write(base.join("Marcus/collection.anki2"), b"").unwrap();
+        let Choice::Anki(p) = default_collection(None, false).unwrap() else {
+            panic!("expected Anki profile");
+        };
+        assert!(p.ends_with("Marcus/collection.anki2"));
+        // A wrong --profile lists what is there.
+        let err = default_collection(Some("Nope"), true)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(err.contains("Marcus"), "{err}");
+
+        std::env::remove_var("ANKI_BASE");
+        std::env::remove_var("XDG_DATA_HOME");
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn imports_apkg_into_new_collection() {
