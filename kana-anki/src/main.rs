@@ -45,6 +45,12 @@ struct Args {
     #[arg(long, default_value = "e6e6e6")]
     text_color: String,
 
+    /// Import a shared deck (.apkg, e.g. from ankiweb.net/shared/decks) into
+    /// the collection first, like Anki's File > Import. If --collection
+    /// names a file that does not exist yet, a new collection is created.
+    #[arg(long, value_name = "APKG")]
+    import: Option<PathBuf>,
+
     /// Create a small demo collection at this path and exit (for testing).
     #[arg(long, value_name = "PATH")]
     make_demo: Option<PathBuf>,
@@ -67,7 +73,24 @@ fn main() -> Result<()> {
     let font = glyphs::load_font(args.font.as_deref())?;
     let graphics = kitty::resolve(args.graphics);
 
-    let opened = collection::open(&path, args.try_copy)?;
+    let mut opened = collection::open(&path, args.try_copy, args.import.is_some())?;
+    if let Some(apkg) = &args.import {
+        match collection::import_apkg(&mut opened.col, apkg) {
+            Ok(summary) => opened.note = format!("{summary} · {}", opened.note),
+            Err(e) => {
+                let _ = opened.col.close(None);
+                if let Some(dir) = opened.temp_dir {
+                    let _ = std::fs::remove_dir_all(dir);
+                }
+                // Do not leave an empty collection behind.
+                if let Some(new) = opened.created {
+                    let _ = std::fs::remove_file(&new);
+                    let _ = std::fs::remove_dir_all(new.with_extension("media"));
+                }
+                return Err(e);
+            }
+        }
+    }
     let result = ui::run(
         opened.col,
         ui::Options {

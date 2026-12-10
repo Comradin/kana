@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anki::collection::CollectionBuilder;
 use anki::deckconfig::UpdateDeckConfigsRequest;
 use anki::error::DbErrorKind;
+use anki::import_export::package::{ImportAnkiPackageOptions, UpdateCondition};
 use anki::prelude::{AnkiError, Collection, DeckConfig};
 use anki_proto::deck_config::deck_configs_for_update::current_deck::Limits;
 use anki_proto::deck_config::UpdateDeckConfigsMode;
@@ -21,6 +22,8 @@ pub struct Opened {
     pub note: String,
     /// Set when reviewing a throwaway copy; deleted on exit.
     pub temp_dir: Option<PathBuf>,
+    /// Set when the collection was created just now (for --import).
+    pub created: Option<PathBuf>,
 }
 
 /// The Anki base folder, as Anki desktop uses it:
@@ -64,9 +67,23 @@ pub fn default_collection_path(profile: &str) -> Result<PathBuf> {
 /// Opens the collection. Anki keeps an exclusive lock on the database while
 /// it runs, and so does rslib here, so both can never write at once: if Anki
 /// desktop is open, opening fails and nothing is touched.
-pub fn open(path: &Path, try_copy: bool) -> Result<Opened> {
+pub fn open(path: &Path, try_copy: bool, create: bool) -> Result<Opened> {
+    check_not_package(path, "--collection")?;
     if !path.exists() {
-        bail!("{} does not exist", path.display());
+        if !create {
+            bail!("{} does not exist", path.display());
+        }
+        if try_copy {
+            bail!("--try-copy needs an existing collection");
+        }
+        // A new, empty collection to import a deck package into.
+        let col = build(path)?;
+        return Ok(Opened {
+            col,
+            note: format!("{} (new collection)", path.display()),
+            temp_dir: None,
+            created: Some(path.to_path_buf()),
+        });
     }
     if try_copy {
         let dir = std::env::temp_dir().join(format!("kana-anki-{}", std::process::id()));
@@ -83,6 +100,7 @@ pub fn open(path: &Path, try_copy: bool) -> Result<Opened> {
                 path.display()
             ),
             temp_dir: Some(dir),
+            created: None,
         });
     }
 
@@ -93,7 +111,69 @@ pub fn open(path: &Path, try_copy: bool) -> Result<Opened> {
         col,
         note: format!("{} · backup: {}", path.display(), backup.display()),
         temp_dir: None,
+        created: None,
     })
+}
+
+/// Deck packages (.apkg) and collection backups (.colpkg) are zip files,
+/// not collections; say what to do instead of a database error.
+fn check_not_package(path: &Path, flag: &str) -> Result<()> {
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "apkg" if flag == "--collection" => bail!(
+            "{} is a deck package (.apkg), not a collection.\n\
+             Import it into your collection with:\n  kana-anki --import \"{}\"\n\
+             (add --collection <new file>.anki2 to put it into a collection of its own)",
+            path.display(),
+            path.display()
+        ),
+        "colpkg" => bail!(
+            "{} is a collection backup (.colpkg). Restore it in Anki desktop \
+             (File > Import), then open that collection.",
+            path.display()
+        ),
+        _ => Ok(()),
+    }
+}
+
+/// Imports a shared deck (.apkg) the way Anki's import dialog does by
+/// default: new notes are added, notes already in the collection are updated
+/// if the package has a newer version, and your own deck presets and review
+/// history are kept. Returns a one-line summary.
+pub fn import_apkg(col: &mut Collection, apkg: &Path) -> Result<String> {
+    check_not_package(apkg, "--import")?;
+    if !apkg.exists() {
+        bail!("{} does not exist", apkg.display());
+    }
+    let is_apkg = apkg
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("apkg"));
+    if !is_apkg {
+        bail!("{} is not a deck package (.apkg)", apkg.display());
+    }
+    let log = col
+        .import_apkg(
+            apkg,
+            ImportAnkiPackageOptions {
+                merge_notetypes: false,
+                update_notes: UpdateCondition::IfNewer as i32,
+                update_notetypes: UpdateCondition::IfNewer as i32,
+                with_scheduling: false,
+                with_deck_configs: false,
+            },
+        )
+        .map_err(|e| anyhow!("importing {}: {e:?}", apkg.display()))?
+        .output;
+    let name = apkg.file_name().unwrap_or_default().to_string_lossy();
+    Ok(format!(
+        "Imported {name}: {} new, {} updated, {} already there.",
+        log.new.len(),
+        log.updated.len(),
+        log.duplicate.len() + log.first_field_match.len()
+    ))
 }
 
 fn build(path: &Path) -> Result<Collection> {
@@ -222,4 +302,53 @@ pub fn make_demo(path: &Path) -> Result<()> {
     })?;
     col.close(None)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use anki::import_export::package::ExportAnkiPackageOptions;
+    use anki::search::SearchNode;
+
+    use super::*;
+
+    #[test]
+    fn imports_apkg_into_new_collection() {
+        let dir = std::env::temp_dir().join(format!("kana-anki-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let demo = dir.join("demo.anki2");
+        make_demo(&demo).unwrap();
+
+        // Export the demo deck the way AnkiWeb shares decks: no scheduling.
+        let apkg = dir.join("Japanisch.apkg");
+        let mut col = build(&demo).unwrap();
+        col.export_apkg(
+            &apkg,
+            ExportAnkiPackageOptions {
+                with_scheduling: false,
+                with_deck_configs: false,
+                with_media: false,
+                legacy: false,
+            },
+            SearchNode::WholeCollection,
+            None,
+        )
+        .unwrap();
+        col.close(None).unwrap();
+
+        let err = open(&apkg, false, false).err().unwrap().to_string();
+        assert!(err.contains("--import"), "{err}");
+
+        let target = dir.join("new.anki2");
+        let mut opened = open(&target, false, true).unwrap();
+        let summary = import_apkg(&mut opened.col, &apkg).unwrap();
+        assert!(summary.contains("11 new"), "{summary}");
+        // Importing again adds nothing.
+        let again = import_apkg(&mut opened.col, &apkg).unwrap();
+        assert!(again.contains("0 new"), "{again}");
+        let deck = opened.col.get_deck_id("Japanisch::Vokabeln").unwrap();
+        assert!(deck.is_some());
+        opened.col.close(None).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }
