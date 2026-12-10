@@ -94,6 +94,38 @@ Keys:
 When only learning cards remain (for example a card you answered Again, due
 in a minute), the screen waits and shows the card as soon as it is due.
 
+### Lessons as a queue
+
+A textbook deck with hundreds of new cards can be learned lesson by lesson:
+new cards come only from the lessons you have unlocked, and the next lesson
+unlocks when the one before it is known well enough. Reviews of all unlocked
+lessons keep coming.
+
+Lessons are sub-decks named `L01`, `L02`, … (any number) under one deck,
+e.g. `Minna::L01`. Build your own deck that way, or split an existing one by
+a lesson field (named Lesson, Lektion, Chapter, Kapitel, 課, …) or by lesson
+tags (`L04`, `lesson_4`, `Lektion-04`, `Minna::04`, `第4課`, …):
+
+```sh
+kana-anki --split-lessons "Minna no Nihongo"                       # shows the plan only
+kana-anki --split-lessons "Minna no Nihongo" --apply --unlocked 4  # lessons 1–4 open
+```
+
+`--apply` moves the cards into the lesson decks, locks the lessons after
+`--unlocked` (default: only the first is open) and sets the deck's preset to
+gather new cards deck by deck, so lesson 1's new cards come before lesson
+2's. Study the parent deck.
+
+A lesson unlocks when 80 % of the lesson before it is known, meaning an FSRS
+stability of at least 7 days (an interval of 7 days without FSRS). Change
+that with `--unlock-percent 90 --known-days 14`. The deck list shows each
+lesson's share and whether it is locked; `o` on a lesson opens it and every
+lesson before it, or locks it and every lesson after it.
+
+"Locked" is a deck-specific new card limit of 0 ("This deck" in Anki's deck
+options), so Anki desktop and AnkiDroid show no new cards from locked lessons
+either. Unlocking happens when kana-anki shows the deck list.
+
 Which text is drawn large: the first line of each side, if it is at most 16
 characters, contains Japanese and no Latin letters (`日本語`, `ありがとう`, `猫`
 from `猫[ねこ]`; not `にほんご – Japanisch`). Furigana are shown as text below.

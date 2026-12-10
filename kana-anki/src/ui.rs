@@ -23,6 +23,7 @@ pub struct Options {
     pub graphics: GraphicsMode,
     pub font: FontArc,
     pub color: [u8; 3],
+    pub gate: crate::lessons::Gate,
     pub note: String,
 }
 
@@ -46,6 +47,7 @@ struct DeckRow {
     id: DeckId,
     name: String,
     level: u32,
+    lesson: Option<crate::lessons::Lesson>,
     has_children: bool,
     collapsed: bool,
     new: u32,
@@ -143,6 +145,17 @@ impl App {
     }
 
     fn load_decks(&mut self, col: &mut Collection) -> Result<()> {
+        // Open lessons whose predecessor is known well enough.
+        let opened = crate::lessons::unlock_ready(col, self.opts.gate)?;
+        if !opened.is_empty() {
+            self.message = Some(opened.join(" "));
+        }
+        let lessons: HashMap<DeckId, crate::lessons::Lesson> =
+            crate::lessons::lessons(col, self.opts.gate)?
+                .into_values()
+                .flatten()
+                .map(|l| (l.deck_id, l))
+                .collect();
         let tree = col.deck_tree(Some(TimestampSecs::now()))?;
         let collapsed = self.collapsed.get_or_insert_with(|| {
             let mut set = HashSet::new();
@@ -151,6 +164,9 @@ impl App {
         });
         self.decks.clear();
         flatten(&tree, collapsed, &mut self.decks);
+        for row in &mut self.decks {
+            row.lesson = lessons.get(&row.id).cloned();
+        }
         self.selected = self.selected.min(self.decks.len().saturating_sub(1));
         Ok(())
     }
@@ -188,6 +204,16 @@ impl App {
                             }
                             self.load_decks(col)?;
                         }
+                    }
+                }
+                KeyCode::Char('o') => {
+                    if let Some(row) = self.decks.get(self.selected) {
+                        let id = row.id;
+                        let msg = crate::lessons::toggle(col, self.opts.gate, id)?;
+                        self.load_decks(col)?;
+                        self.message = Some(msg.unwrap_or_else(|| {
+                            "Only lesson decks (L01, L02, …) can be opened or locked.".into()
+                        }));
                     }
                 }
                 KeyCode::Enter | KeyCode::Char(' ') => self.start_review(col)?,
@@ -377,7 +403,22 @@ impl App {
                 d.name
             );
             let width = count_x.saturating_sub(3) as usize;
-            put_styled(out, y, 1, &clip(&label, width), None, sel)?;
+            let label = clip(&label, width);
+            put_styled(out, y, 1, &label, None, sel)?;
+            if let Some(l) = &d.lesson {
+                let x = 1 + label.width() as u16 + 2;
+                let pct = (l.share() * 100.0).round() as u32;
+                let (text, color) = if l.locked {
+                    (format!("locked · {pct}% known"), Color::DarkGrey)
+                } else if l.share() >= self.opts.gate.share {
+                    (format!("{pct}% known ✓"), Color::Green)
+                } else {
+                    (format!("{pct}% known"), Color::Yellow)
+                };
+                if (x as usize) + text.width() < count_x as usize {
+                    put(out, y, x, &text, Some(color))?;
+                }
+            }
             put(
                 out,
                 y,
@@ -404,7 +445,7 @@ impl App {
             out,
             rows - 1,
             2,
-            "↑/↓ choose · ←/→ fold · Enter study · r refresh · q quit",
+            "↑/↓ choose · ←/→ fold · Enter study · o open/lock lesson · r refresh · q quit",
             Some(Color::DarkGrey),
         )?;
         Ok(())
@@ -656,6 +697,7 @@ fn flatten(node: &DeckTreeNode, collapsed: &HashSet<DeckId>, out: &mut Vec<DeckR
             id,
             name: child.name.clone(),
             level: child.level,
+            lesson: None,
             has_children: !child.children.is_empty(),
             collapsed: is_collapsed && !child.children.is_empty(),
             new: child.new_count,
