@@ -8,6 +8,7 @@ mod card_text;
 mod collection;
 mod glyphs;
 mod kitty;
+mod lessons;
 mod ui;
 
 use std::path::PathBuf;
@@ -52,6 +53,31 @@ struct Args {
     #[arg(long, value_name = "APKG")]
     import: Option<PathBuf>,
 
+    /// Split DECK into one sub-deck per lesson (DECK::L01, DECK::L02, …),
+    /// using a lesson field or lesson tags of its notes. Shows the plan and
+    /// exits; add --apply to do it.
+    #[arg(long, value_name = "DECK")]
+    split_lessons: Option<String>,
+
+    /// Carry out --split-lessons.
+    #[arg(long, requires = "split_lessons")]
+    apply: bool,
+
+    /// With --split-lessons: lessons up to this number start unlocked
+    /// (default: only the first lesson).
+    #[arg(long, value_name = "N", requires = "split_lessons")]
+    unlocked: Option<u32>,
+
+    /// Share of a lesson's cards that must be known before the next lesson
+    /// unlocks, in percent.
+    #[arg(long, default_value_t = 80, value_parser = clap::value_parser!(u32).range(1..=100))]
+    unlock_percent: u32,
+
+    /// A card counts as known with an FSRS stability (or, without FSRS, an
+    /// interval) of at least this many days.
+    #[arg(long, default_value_t = 7)]
+    known_days: u32,
+
     /// Create a small demo collection at this path and exit (for testing).
     #[arg(long, value_name = "PATH")]
     make_demo: Option<PathBuf>,
@@ -79,6 +105,19 @@ fn main() -> Result<()> {
             }
         }
     };
+    let gate = lessons::Gate {
+        share: args.unlock_percent as f32 / 100.0,
+        days: args.known_days,
+    };
+    if let Some(deck) = &args.split_lessons {
+        let mut opened = collection::open(&path, args.try_copy, false)?;
+        let result = split(&mut opened.col, deck, args.apply, args.unlocked);
+        let closed = opened.col.close(None);
+        if let Some(dir) = opened.temp_dir {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+        return result.and(closed.map_err(Into::into));
+    }
     let color = glyphs::parse_hex_color(&args.text_color)?;
     let font = glyphs::load_font(args.font.as_deref())?;
     let graphics = kitty::resolve(args.graphics);
@@ -110,6 +149,7 @@ fn main() -> Result<()> {
             graphics,
             font,
             color,
+            gate,
             note: opened.note,
         },
     );
@@ -119,4 +159,29 @@ fn main() -> Result<()> {
         let _ = std::fs::remove_dir_all(dir);
     }
     result
+}
+
+fn split(
+    col: &mut anki::prelude::Collection,
+    deck: &str,
+    apply: bool,
+    unlocked: Option<u32>,
+) -> Result<()> {
+    let plan = lessons::plan_split(col, deck)?;
+    print!("{}", plan.report());
+    if plan.lessons.is_empty() {
+        anyhow::bail!("nothing to split");
+    }
+    if !apply {
+        println!("Nothing changed yet. Run again with --apply to create these decks.");
+        return Ok(());
+    }
+    lessons::apply_split(col, &plan, unlocked)?;
+    let first = *plan.lessons.keys().next().unwrap();
+    let open = unlocked.unwrap_or(first);
+    println!(
+        "Done. Lessons up to L{open:02} are open, the rest unlock as you learn. \
+         New cards come lesson by lesson (preset gather order set to \"Deck\")."
+    );
+    Ok(())
 }

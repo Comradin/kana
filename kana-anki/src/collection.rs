@@ -338,10 +338,17 @@ pub fn make_demo(path: &Path) -> Result<()> {
             "Heute ist schönes Wetter, nicht wahr?",
         ),
     ];
-    for (front, back) in words {
+    for (i, (front, back)) in words.into_iter().enumerate() {
         let mut note = basic.new_note();
         note.set_field(0, front)?;
         note.set_field(1, back)?;
+        // Lesson tags, for trying --split-lessons.
+        let lesson = match i {
+            0..=3 => "L01",
+            4..=6 => "L02",
+            _ => "L03",
+        };
+        note.tags = vec![lesson.to_string()];
         col.add_note(&mut note, deck.id)?;
     }
     let furigana = col
