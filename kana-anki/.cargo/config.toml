@@ -1,0 +1,6 @@
+[env]
+# Anki's proto crate writes a descriptor file that the anki crate's build
+# script reads. By default its path is derived from each crate's OUT_DIR,
+# which does not always line up (e.g. a fresh `cargo clippy`); a fixed path
+# makes both agree.
+DESCRIPTORS_BIN = { value = "target/anki_descriptors.bin", relative = true }
