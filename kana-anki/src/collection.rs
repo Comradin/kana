@@ -46,12 +46,29 @@ pub fn anki_bases() -> Vec<PathBuf> {
     bases
 }
 
+/// kana-anki's data folder: `$XDG_DATA_HOME/kana-anki`, else
+/// `~/.local/share/kana-anki`, on Linux and macOS alike (macOS deliberately
+/// not ~/Library, so both systems look the same); `%LOCALAPPDATA%\kana-anki`
+/// on Windows.
+pub fn data_dir() -> Result<PathBuf> {
+    let base = if cfg!(windows) {
+        dirs::data_local_dir().context("cannot find %LOCALAPPDATA%")?
+    } else {
+        match std::env::var_os("XDG_DATA_HOME").map(PathBuf::from) {
+            // The XDG spec says to ignore relative paths.
+            Some(p) if p.is_absolute() => p,
+            _ => dirs::home_dir()
+                .context("cannot find the home folder")?
+                .join(".local")
+                .join("share"),
+        }
+    };
+    Ok(base.join("kana-anki"))
+}
+
 /// kana-anki's own collection, used when there is no Anki on this computer.
 pub fn own_collection_path() -> Result<PathBuf> {
-    Ok(dirs::data_local_dir()
-        .context("cannot find the local data folder")?
-        .join("kana-anki")
-        .join("collection.anki2"))
+    Ok(data_dir()?.join("collection.anki2"))
 }
 
 /// Profiles (folders with a collection.anki2) in an Anki base folder.
@@ -272,10 +289,7 @@ fn wal_path(p: &Path) -> PathBuf {
 /// Copies the collection to kana-anki's own backup folder and keeps the
 /// newest KEEP_BACKUPS copies. Anki's own backups are not touched.
 fn backup(path: &Path) -> Result<PathBuf> {
-    let dir = dirs::data_local_dir()
-        .context("cannot find the local data folder")?
-        .join("kana-anki")
-        .join("backups");
+    let dir = data_dir()?.join("backups");
     fs::create_dir_all(&dir)?;
     let secs = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
     let target = dir.join(format!("collection-{secs}.anki2"));
@@ -389,7 +403,7 @@ mod tests {
         let Choice::Own(own) = default_collection(None, true).unwrap() else {
             panic!("expected own collection");
         };
-        assert!(own.ends_with("kana-anki/collection.anki2"));
+        assert_eq!(own, dir.join("data/kana-anki/collection.anki2"));
 
         // A single profile with another name is used without --profile.
         fs::create_dir_all(base.join("Marcus")).unwrap();
