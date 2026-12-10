@@ -78,6 +78,11 @@ struct Args {
     #[arg(long, default_value_t = 7)]
     known_days: u32,
 
+    /// Delete DECK, its sub-decks and all their cards, after asking. A backup
+    /// is taken first, as always.
+    #[arg(long, value_name = "DECK")]
+    delete_deck: Option<String>,
+
     /// Create a small demo collection at this path and exit (for testing).
     #[arg(long, value_name = "PATH")]
     make_demo: Option<PathBuf>,
@@ -109,6 +114,15 @@ fn main() -> Result<()> {
         share: args.unlock_percent as f32 / 100.0,
         days: args.known_days,
     };
+    if let Some(deck) = &args.delete_deck {
+        let mut opened = collection::open(&path, args.try_copy, false)?;
+        let result = delete_deck(&mut opened.col, deck);
+        let closed = opened.col.close(None);
+        if let Some(dir) = opened.temp_dir {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+        return result.and(closed.map_err(Into::into));
+    }
     if let Some(deck) = &args.split_lessons {
         let mut opened = collection::open(&path, args.try_copy, false)?;
         let result = split(&mut opened.col, deck, args.apply, args.unlocked);
@@ -183,5 +197,30 @@ fn split(
         "Done. Lessons up to L{open:02} are open, the rest unlock as you learn. \
          New cards come lesson by lesson (preset gather order set to \"Deck\")."
     );
+    Ok(())
+}
+
+fn delete_deck(col: &mut anki::prelude::Collection, deck: &str) -> Result<()> {
+    let Some(id) = col.get_deck_id(deck)? else {
+        let names: Vec<String> = col
+            .get_all_normal_deck_names(false)?
+            .into_iter()
+            .map(|(_, n)| format!("  {n}"))
+            .collect();
+        anyhow::bail!("no deck named \"{deck}\". Decks:\n{}", names.join("\n"));
+    };
+    let search = lessons::deck_search(deck);
+    let cards = col
+        .search_cards(search.as_str(), anki::search::SortMode::NoOrder)?
+        .len();
+    println!("Delete \"{deck}\" with its sub-decks and {cards} cards? Type yes to confirm:");
+    let mut answer = String::new();
+    std::io::stdin().read_line(&mut answer)?;
+    if answer.trim() != "yes" {
+        println!("Nothing deleted.");
+        return Ok(());
+    }
+    let removed = col.remove_decks_and_child_decks(&[id])?.output;
+    println!("Deleted \"{deck}\" ({removed} cards).");
     Ok(())
 }
