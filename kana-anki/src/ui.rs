@@ -611,7 +611,15 @@ impl App {
         }
         let width = cols.saturating_sub(4).max(10) as usize;
         for line in &side.lines {
-            for part in wrap(line, width) {
+            if ruby_text(line).width() <= width {
+                if y >= bottom {
+                    return Ok(y);
+                }
+                center_ruby(out, y, cols, line, false)?;
+                y += 1;
+                continue;
+            }
+            for part in wrap(&ruby_text(line), width) {
                 if y >= bottom {
                     return Ok(y);
                 }
@@ -632,23 +640,30 @@ impl App {
         cols: u16,
     ) -> Result<u16> {
         let font = &self.opts.font;
-        if self.opts.graphics == GraphicsMode::Kitty && glyphs::covers(font, text) {
+        let segs = card_text::ruby_segments(text);
+        let all_text: String = segs
+            .iter()
+            .flat_map(|(b, r)| [b.as_str(), r.as_deref().unwrap_or("")])
+            .collect();
+        if self.opts.graphics == GraphicsMode::Kitty && glyphs::covers(font, &all_text) {
             let cell = cell_size();
             let key = (text.to_string(), cols, rows, cell);
             if !self.images.contains_key(&key) {
                 let (cw, ch) = (cell.0.max(1) as f32, cell.1.max(1) as f32);
                 let height = rows as f32 * ch;
-                let mut px = height * 0.8;
+                // Base size so that the line (with furigana, if any) fills
+                // most of the height, then shrink to fit the width.
+                let mut px = height * 0.8 / (glyphs::segments_height(&segs, 1.0));
                 let max_w = (cols.saturating_sub(4)) as f32 * cw;
-                let w = glyphs::text_width(font, text, px);
+                let w = glyphs::segments_width(font, &segs, px);
                 if w > max_w {
                     px *= max_w / w;
                 }
                 let img_cols =
-                    ((glyphs::text_width(font, text, px) / cw).ceil() as u16 + 1).min(cols);
-                let img = glyphs::render_line(
+                    ((glyphs::segments_width(font, &segs, px) / cw).ceil() as u16 + 1).min(cols);
+                let img = glyphs::render_segments(
                     font,
-                    text,
+                    &segs,
                     px,
                     (img_cols as f32 * cw) as u32,
                     height as u32,
@@ -673,9 +688,7 @@ impl App {
         }
         // Text fallback: bold, centred, with a blank line around it.
         let row = if rows >= 3 { y + 1 } else { y };
-        queue!(out, SetAttribute(Attribute::Bold))?;
-        center(out, row, cols, text, None)?;
-        queue!(out, SetAttribute(Attribute::Reset))?;
+        center_ruby(out, row, cols, text, true)?;
         Ok(if rows >= 3 { 3 } else { 1 })
     }
 }
@@ -762,6 +775,43 @@ fn center(out: &mut Stdout, y: u16, cols: u16, s: &str, color: Option<Color>) ->
     let s = clip(s, cols as usize);
     let x = (cols as usize).saturating_sub(s.width()) / 2;
     put(out, y, x as u16, &s, color)
+}
+
+/// A line with furigana as plain text: 四(よん).
+fn ruby_text(line: &str) -> String {
+    card_text::ruby_segments(line)
+        .into_iter()
+        .map(|(b, r)| match r {
+            Some(r) => format!("{b}({r})"),
+            None => b,
+        })
+        .collect()
+}
+
+/// Prints a line centred, readings in grey parentheses after their kanji:
+/// 四(よん) / 四(し).
+fn center_ruby(out: &mut Stdout, y: u16, cols: u16, line: &str, bold: bool) -> Result<()> {
+    let plain = ruby_text(line);
+    if plain.width() > cols as usize {
+        return center(out, y, cols, &plain, None);
+    }
+    let x = (cols as usize).saturating_sub(plain.width()) / 2;
+    queue!(out, cursor::MoveTo(x as u16, y))?;
+    for (base, reading) in card_text::ruby_segments(line) {
+        if bold {
+            queue!(out, SetAttribute(Attribute::Bold))?;
+        }
+        queue!(out, Print(base), SetAttribute(Attribute::Reset))?;
+        if let Some(r) = reading {
+            queue!(
+                out,
+                SetForegroundColor(Color::DarkGrey),
+                Print(format!("({r})")),
+                ResetColor
+            )?;
+        }
+    }
+    Ok(())
 }
 
 /// Cuts `s` to at most `width` display columns.

@@ -51,9 +51,40 @@ pub fn text_width(font: &FontArc, text: &str, px: f32) -> f32 {
     w
 }
 
+/// Share of the base size used for furigana.
+pub const RUBY_SCALE: f32 = 0.45;
+
+/// One piece of a line: base text with an optional reading above it.
+pub type Segment = (String, Option<String>);
+
+/// Width of a line of segments: each segment as wide as the wider of its
+/// base text and its reading.
+pub fn segments_width(font: &FontArc, segs: &[Segment], px: f32) -> f32 {
+    segs.iter()
+        .map(|(base, reading)| {
+            let bw = text_width(font, base, px);
+            let rw = reading
+                .as_deref()
+                .map_or(0.0, |r| text_width(font, r, px * RUBY_SCALE));
+            bw.max(rw)
+        })
+        .sum()
+}
+
+/// Height of a line of segments in pixels at `px`, with room for readings
+/// if any segment has one.
+pub fn segments_height(segs: &[Segment], px: f32) -> f32 {
+    if segs.iter().any(|s| s.1.is_some()) {
+        px * (1.0 + RUBY_SCALE)
+    } else {
+        px
+    }
+}
+
 /// Renders `text` on one line at `px` pixels per em, centred in an image of
 /// `width` × `height` pixels. The background is transparent so the
 /// terminal's own background shows through.
+#[cfg(test)]
 pub fn render_line(
     font: &FontArc,
     text: &str,
@@ -62,16 +93,81 @@ pub fn render_line(
     height: u32,
     color: [u8; 3],
 ) -> Image {
+    render_segments(font, &[(text.to_string(), None)], px, width, height, color)
+}
+
+/// Renders segments centred in a `width` × `height` image, readings in
+/// smaller type above their base text (furigana).
+pub fn render_segments(
+    font: &FontArc,
+    segs: &[Segment],
+    px: f32,
+    width: u32,
+    height: u32,
+    color: [u8; 3],
+) -> Image {
+    let mut img = Image {
+        width,
+        height,
+        rgba: vec![0u8; (width * height * 4) as usize],
+    };
+    let base_f = font.as_scaled(PxScale::from(px));
+    let rpx = px * RUBY_SCALE;
+    let ruby_f = font.as_scaled(PxScale::from(rpx));
+    let has_ruby = segs.iter().any(|s| s.1.is_some());
+    let base_h = base_f.ascent() - base_f.descent();
+    let ruby_h = if has_ruby {
+        ruby_f.ascent() - ruby_f.descent()
+    } else {
+        0.0
+    };
+    // Centre the block (readings + base line) vertically.
+    let top = (height as f32 - base_h - ruby_h) / 2.0;
+    let ruby_baseline = top + ruby_f.ascent();
+    let baseline = top + ruby_h + base_f.ascent();
+
+    let mut x = ((width as f32 - segments_width(font, segs, px)) / 2.0).max(0.0);
+    for (base, reading) in segs {
+        let bw = text_width(font, base, px);
+        let rw = reading.as_deref().map_or(0.0, |r| text_width(font, r, rpx));
+        let w = bw.max(rw);
+        draw_text(
+            font,
+            &mut img,
+            base,
+            px,
+            x + (w - bw) / 2.0,
+            baseline,
+            color,
+        );
+        if let Some(r) = reading {
+            draw_text(
+                font,
+                &mut img,
+                r,
+                rpx,
+                x + (w - rw) / 2.0,
+                ruby_baseline,
+                color,
+            );
+        }
+        x += w;
+    }
+    img
+}
+
+fn draw_text(
+    font: &FontArc,
+    img: &mut Image,
+    text: &str,
+    px: f32,
+    mut x: f32,
+    baseline: f32,
+    color: [u8; 3],
+) {
     let scale = PxScale::from(px);
     let f = font.as_scaled(scale);
-    let mut rgba = vec![0u8; (width * height * 4) as usize];
-
-    // Centre the line box (ascent + descent) vertically.
-    let line_h = f.ascent() - f.descent();
-    let top = (height as f32 - line_h) / 2.0;
-    let baseline = top + f.ascent();
-
-    let mut x = ((width as f32 - text_width(font, text, px)) / 2.0).max(0.0);
+    let (width, height) = (img.width, img.height);
     let mut prev = None;
     for c in text.chars() {
         let id = f.glyph_id(c);
@@ -91,19 +187,14 @@ pub fn render_line(
                 }
                 let i = ((px_y as u32 * width + px_x as u32) * 4) as usize;
                 let a = (cov.clamp(0.0, 1.0) * 255.0) as u8;
-                if a > rgba[i + 3] {
-                    rgba[i] = color[0];
-                    rgba[i + 1] = color[1];
-                    rgba[i + 2] = color[2];
-                    rgba[i + 3] = a;
+                if a > img.rgba[i + 3] {
+                    img.rgba[i] = color[0];
+                    img.rgba[i + 1] = color[1];
+                    img.rgba[i + 2] = color[2];
+                    img.rgba[i + 3] = a;
                 }
             });
         }
-    }
-    Image {
-        width,
-        height,
-        rgba,
     }
 }
 
