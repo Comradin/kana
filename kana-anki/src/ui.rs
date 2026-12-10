@@ -97,6 +97,44 @@ struct App {
     message: Option<String>,
     /// Rendered Kitty escapes by (text, cols, rows, cell size).
     images: HashMap<(String, u16, u16, (u16, u16)), String>,
+    /// Size of the large Japanese text, 1.0 = default; + and - change it.
+    scale: f32,
+    /// A deck waiting for "y" to be deleted: id, name, card count.
+    confirm_delete: Option<(DeckId, String, usize)>,
+}
+
+const SCALE_MIN: f32 = 0.5;
+const SCALE_MAX: f32 = 3.0;
+const SCALE_STEP: f32 = 0.25;
+
+/// The chosen text size lives in kana-anki's data folder as `text-scale`.
+fn scale_file() -> Option<std::path::PathBuf> {
+    crate::collection::data_dir()
+        .ok()
+        .map(|d| d.join("text-scale"))
+}
+
+fn load_scale() -> f32 {
+    scale_file()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| s.trim().parse::<f32>().ok())
+        .filter(|v| v.is_finite())
+        .map_or(1.0, |v| v.clamp(SCALE_MIN, SCALE_MAX))
+}
+
+fn save_scale(scale: f32) {
+    if let Some(p) = scale_file() {
+        if let Some(dir) = p.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(p, format!("{scale}\n"));
+    }
+}
+
+/// Rows for the large text: the default for this terminal height times the
+/// chosen scale, at least one row and at most half the screen.
+fn big_rows(default: u16, scale: f32, rows: u16) -> u16 {
+    ((default as f32 * scale).round() as u16).clamp(1, (rows / 2).max(1))
 }
 
 /// Cell size in pixels; Windows consoles report none, so guess.
@@ -119,6 +157,8 @@ impl App {
             collapsed: None,
             message: None,
             images: HashMap::new(),
+            scale: load_scale(),
+            confirm_delete: None,
         }
     }
 
@@ -177,6 +217,25 @@ impl App {
             return Ok(false);
         }
         self.message = None;
+        if let Some((id, name, _)) = self.confirm_delete.take() {
+            if key.code == KeyCode::Char('y') {
+                let cards = col.remove_decks_and_child_decks(&[id])?.output;
+                self.load_decks(col)?;
+                self.message = Some(format!(
+                    "Deleted \"{name}\" ({cards} cards). u undoes it while kana-anki is open."
+                ));
+            } else {
+                self.message = Some("Not deleted.".into());
+            }
+            return Ok(true);
+        }
+        if let KeyCode::Char(c @ ('+' | '=' | '-')) = key.code {
+            let step = if c == '-' { -SCALE_STEP } else { SCALE_STEP };
+            self.scale = (self.scale + step).clamp(SCALE_MIN, SCALE_MAX);
+            save_scale(self.scale);
+            self.message = Some(format!("Japanese text size {:.0} %", self.scale * 100.0));
+            return Ok(true);
+        }
         let review = match &self.screen {
             Screen::Decks => None,
             Screen::Review(r) => Some((r.card.is_some(), r.revealed)),
@@ -191,6 +250,29 @@ impl App {
                     }
                 }
                 KeyCode::Char('r') => self.load_decks(col)?,
+                KeyCode::Char('D') => {
+                    if let Some(row) = self.decks.get(self.selected) {
+                        let id = row.id;
+                        let name = col
+                            .get_deck(id)?
+                            .map(|d| d.human_name())
+                            .unwrap_or_else(|| row.name.clone());
+                        let search = crate::lessons::deck_search(&name);
+                        let cards = col
+                            .search_cards(search.as_str(), anki::search::SortMode::NoOrder)?
+                            .len();
+                        self.confirm_delete = Some((id, name, cards));
+                    }
+                }
+                KeyCode::Char('u') => {
+                    if matches!(col.can_undo(), Some(Op::RemoveDeck)) {
+                        col.undo()?;
+                        self.load_decks(col)?;
+                        self.message = Some("Deck restored.".into());
+                    } else {
+                        self.message = Some("Nothing to undo.".into());
+                    }
+                }
                 KeyCode::Left | KeyCode::Right | KeyCode::Char('h') | KeyCode::Char('l') => {
                     if let (Some(row), Some(set)) =
                         (self.decks.get(self.selected), &mut self.collapsed)
@@ -359,7 +441,19 @@ impl App {
         } else {
             self.draw_review(out, cols, rows)?;
         }
-        if let Some(msg) = &self.message {
+        if let Some((_, name, cards)) = &self.confirm_delete {
+            let msg = format!(
+                "Delete \"{name}\" with its sub-decks and {cards} cards? y = delete, any other key = keep"
+            );
+            put_styled(
+                out,
+                rows.saturating_sub(3),
+                2,
+                &clip(&msg, cols as usize - 4),
+                Some(Color::Red),
+                true,
+            )?;
+        } else if let Some(msg) = &self.message {
             put(out, rows.saturating_sub(3), 2, msg, Some(Color::Yellow))?;
         }
         out.flush()?;
@@ -445,7 +539,7 @@ impl App {
             out,
             rows - 1,
             2,
-            "↑/↓ choose · ←/→ fold · Enter study · o open/lock lesson · r refresh · q quit",
+            "↑/↓ choose · ←/→ fold · Enter study · o open/lock lesson · D delete · +/- size · q quit",
             Some(Color::DarkGrey),
         )?;
         Ok(())
@@ -536,7 +630,7 @@ impl App {
 
         let bottom = rows.saturating_sub(3);
         let mut y = 2u16;
-        let big_q = (rows / 4).clamp(3, 8);
+        let big_q = big_rows((rows / 4).clamp(3, 8), self.scale, rows);
         y = self.draw_side(out, &question, y, big_q, cols, bottom)?;
         if revealed {
             y += 1;
@@ -545,7 +639,7 @@ impl App {
                 put(out, y, 4, &rule, Some(Color::DarkGrey))?;
             }
             y += 2;
-            let big_a = (rows / 5).clamp(2, 6);
+            let big_a = big_rows((rows / 5).clamp(2, 6), self.scale, rows);
             self.draw_side(out, &answer, y, big_a, cols, bottom)?;
 
             let names = ["Again", "Hard", "Good", "Easy"];
@@ -571,7 +665,7 @@ impl App {
                 out,
                 rows - 1,
                 2,
-                "1–4 rate · Space/Enter good · u undo · q back",
+                "1–4 rate · Space/Enter good · +/- size · u undo · q back",
                 Some(Color::DarkGrey),
             )?;
         } else {
@@ -586,7 +680,7 @@ impl App {
                 out,
                 rows - 1,
                 2,
-                "Space/Enter show answer · u undo · q back",
+                "Space/Enter show answer · +/- size · u undo · q back",
                 Some(Color::DarkGrey),
             )?;
         }
@@ -872,6 +966,15 @@ mod tests {
         assert_eq!(wrap("a bb ccc", 4), vec!["a bb", "ccc"]);
         assert_eq!(wrap("日本語です", 4), vec!["日本", "語で", "す"]);
         assert_eq!(wrap("", 4), vec![""]);
+    }
+
+    #[test]
+    fn big_rows_follow_scale_within_bounds() {
+        assert_eq!(big_rows(6, 1.0, 40), 6);
+        assert_eq!(big_rows(6, 1.5, 40), 9);
+        assert_eq!(big_rows(6, 0.5, 40), 3);
+        assert_eq!(big_rows(6, 3.0, 24), 12); // at most half the screen
+        assert_eq!(big_rows(2, 0.25, 24), 1);
     }
 
     #[test]

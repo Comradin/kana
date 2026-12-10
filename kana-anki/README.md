@@ -47,6 +47,7 @@ kana-anki --graphics text        # no images
 kana-anki --text-color 202020    # dark text for a light terminal theme
 kana-anki --font ~/fonts/MPLUSRounded1c-Regular.ttf
 kana-anki --import Minna_No_Nihongo.apkg     # add a shared deck, then review
+kana-anki --delete-deck "Old deck"           # delete a deck and its cards (asks first)
 ```
 
 ### Shared decks (.apkg)
@@ -77,7 +78,7 @@ No Anki on this computer? Then kana-anki keeps a collection of its own
 (`collection.anki2` in its data folder), created by the first
 `kana-anki --import deck.apkg`. Plain `kana-anki` then opens it.
 
-kana-anki's data folder (own collection, backups) is
+kana-anki's data folder (own collection, backups, the text size in `text-scale`) is
 `$XDG_DATA_HOME/kana-anki`, else `~/.local/share/kana-anki`, on Linux **and
 macOS**, and `%LOCALAPPDATA%\kana-anki` on Windows. It has no config folder;
 everything is set with command-line options.
@@ -86,10 +87,10 @@ Keys:
 
 | Screen | Keys |
 | --- | --- |
-| Deck list | ↑/↓ or j/k choose, ←/→ fold sub-decks, Enter study, r refresh, q quit |
+| Deck list | ↑/↓ or j/k choose, ←/→ fold sub-decks, Enter study, o open/lock lesson, D delete deck (asks first; u undoes it), r refresh, q quit |
 | Question | Space/Enter show answer |
 | Answer | 1 Again, 2 Hard, 3 Good, 4 Easy, Space/Enter Good |
-| Always | u undo last answer, q back to the deck list, Ctrl-C quit |
+| Always | + / - larger or smaller Japanese text (50–300 %, remembered), u undo last answer, q back to the deck list, Ctrl-C quit |
 
 When only learning cards remain (for example a card you answered Again, due
 in a minute), the screen waits and shows the card as soon as it is due.

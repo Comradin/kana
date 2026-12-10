@@ -100,7 +100,7 @@ pub fn lesson_deck_name(parent: &str, n: u32) -> String {
 }
 
 /// Quotes a deck name for an Anki search.
-fn deck_search(name: &str) -> String {
+pub fn deck_search(name: &str) -> String {
     let escaped: String = name
         .chars()
         .flat_map(|c| match c {
