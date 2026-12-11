@@ -24,6 +24,8 @@ pub struct Opened {
     pub temp_dir: Option<PathBuf>,
     /// Set when the collection was created just now (for --import).
     pub created: Option<PathBuf>,
+    /// The media folder (sounds, images) next to the collection.
+    pub media: PathBuf,
 }
 
 /// Anki base folders to look in, as Anki desktop uses them:
@@ -161,6 +163,7 @@ pub fn open(path: &Path, try_copy: bool, create: bool) -> Result<Opened> {
             note: format!("{} (new collection)", path.display()),
             temp_dir: None,
             created: Some(path.to_path_buf()),
+            media: media_folder(path),
         });
     }
     if try_copy {
@@ -179,6 +182,7 @@ pub fn open(path: &Path, try_copy: bool, create: bool) -> Result<Opened> {
             ),
             temp_dir: Some(dir),
             created: None,
+            media: media_folder(path),
         });
     }
 
@@ -190,7 +194,13 @@ pub fn open(path: &Path, try_copy: bool, create: bool) -> Result<Opened> {
         note: format!("{} · backup: {}", path.display(), backup.display()),
         temp_dir: None,
         created: None,
+        media: media_folder(path),
     })
+}
+
+/// Anki keeps media next to the collection: collection.anki2 → collection.media.
+fn media_folder(collection: &Path) -> PathBuf {
+    collection.with_extension("media")
 }
 
 /// Deck packages (.apkg) and collection backups (.colpkg) are zip files,

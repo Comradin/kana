@@ -4,6 +4,7 @@
 //! (SM-2 or FSRS, learning and relearning steps, limits, burying) follows the
 //! deck presets exactly as Anki desktop would, and reviews sync normally.
 
+mod audio;
 mod card_text;
 mod collection;
 mod glyphs;
@@ -47,6 +48,16 @@ struct Args {
     /// light grey on dark terminal themes, near-black on light ones.
     #[arg(long)]
     text_color: Option<String>,
+
+    /// Do not play the cards' sounds.
+    #[arg(long)]
+    no_audio: bool,
+
+    /// Program that plays a sound file, with its options; {} stands for the
+    /// file (else it goes last), e.g. "mpv --no-video". Default: the first
+    /// of afplay (macOS), mpv, ffplay, pw-play, paplay found.
+    #[arg(long, value_name = "CMD")]
+    audio_player: Option<String>,
 
     /// Import a shared deck (.apkg, e.g. from ankiweb.net/shared/decks) into
     /// the collection first, like Anki's File > Import. If --collection
@@ -166,6 +177,22 @@ fn main() -> Result<()> {
             }
         }
     }
+    let player = if args.no_audio {
+        None
+    } else {
+        match &args.audio_player {
+            Some(c) => Some(
+                audio::parse_player(c).ok_or_else(|| anyhow::anyhow!("--audio-player is empty"))?,
+            ),
+            None => audio::find_player(),
+        }
+        .map(|cmd| audio::Player::new(cmd, opened.media.clone()))
+    };
+    if let Some(p) = &player {
+        opened.note = format!("{} · sound: {}", opened.note, p.player_name());
+    } else if !args.no_audio {
+        opened.note = format!("{} · no sound player found", opened.note);
+    }
     let result = ui::run(
         opened.col,
         ui::Options {
@@ -174,6 +201,8 @@ fn main() -> Result<()> {
             color,
             gate,
             note: opened.note,
+            player,
+            audio_wanted: !args.no_audio,
         },
     );
     // The collection is closed inside ui::run (or dropped on error); remove

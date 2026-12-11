@@ -25,6 +25,10 @@ pub struct Options {
     pub color: [u8; 3],
     pub gate: crate::lessons::Gate,
     pub note: String,
+    /// Plays the cards' sounds; None without a player (or with --no-audio).
+    pub player: Option<crate::audio::Player>,
+    /// False with --no-audio: then a missing player is not worth a word.
+    pub audio_wanted: bool,
 }
 
 pub fn run(mut col: Collection, opts: Options) -> Result<()> {
@@ -61,6 +65,9 @@ struct Card {
     kind: Kind,
     question: Side,
     answer: Side,
+    /// Sound files of the question and of the answer part.
+    q_sounds: Vec<String>,
+    a_sounds: Vec<String>,
     labels: Vec<String>,
     shown_at: Instant,
 }
@@ -311,16 +318,21 @@ impl App {
         };
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => {
+                if let Some(p) = &mut self.opts.player {
+                    p.stop();
+                }
                 self.screen = Screen::Decks;
                 self.load_decks(col)?;
             }
             KeyCode::Char('u') => self.undo(col)?,
+            KeyCode::Char('r') if has_card => self.play_sounds(revealed, false),
             KeyCode::Char('r') => self.reload_review(col)?,
             _ if !has_card => {}
             KeyCode::Char(' ') | KeyCode::Enter if !revealed => {
                 if let Screen::Review(r) = &mut self.screen {
                     r.revealed = true;
                 }
+                self.play_sounds(true, true);
             }
             KeyCode::Char(' ') | KeyCode::Enter => self.answer(col, Rating::Good)?,
             KeyCode::Char('1') if revealed => self.answer(col, Rating::Again)?,
@@ -405,8 +417,12 @@ impl App {
             let id = qc.card.id();
             let rendered = col.render_existing_card(id, false, false)?;
             let question = card_text::side(&rendered.question());
+            let q_sounds = crate::audio::sounds(&rendered.question());
             let full_answer = rendered.answer();
             let (answer_html, split) = card_text::answer_only(&full_answer);
+            // The whole answer: {{FrontSide}} leaves out the question's sounds, and
+            // templates often put the audio above the answer line.
+            let a_sounds = crate::audio::sounds(&full_answer);
             let mut answer = card_text::side(answer_html);
             if !split && answer.big.is_none() && answer.lines == question.lines {
                 answer = Side::default();
@@ -424,11 +440,61 @@ impl App {
                 kind,
                 question,
                 answer,
+                q_sounds,
+                a_sounds,
                 labels,
                 shown_at: Instant::now(),
             });
+            self.play_sounds(false, true);
+        } else if let Some(p) = &mut self.opts.player {
+            p.stop();
         }
         Ok(())
+    }
+
+    /// Plays the question's sounds, or the answer's. Right after turning
+    /// the card (`fresh`), the question's sounds are not played again.
+    fn play_sounds(&mut self, answer: bool, fresh: bool) {
+        let Screen::Review(r) = &self.screen else {
+            return;
+        };
+        let Some(card) = &r.card else { return };
+        let files = match (answer, fresh) {
+            (false, _) => card.q_sounds.clone(),
+            (true, false) => card.a_sounds.clone(),
+            (true, true) => crate::audio::without(&card.a_sounds, &card.q_sounds),
+        };
+        let files = &files;
+        if files.is_empty() {
+            if let Some(p) = &mut self.opts.player {
+                p.stop();
+            }
+            return;
+        }
+        match &mut self.opts.player {
+            Some(p) => {
+                let missing = p.play(files);
+                if !missing.is_empty() {
+                    self.message = Some(format!(
+                        "Sound not in the media folder: {}",
+                        missing.join(", ")
+                    ));
+                }
+            }
+            None if self.opts.audio_wanted => {
+                self.message = Some(
+                    "This card has sound, but no player was found: install mpv or ffmpeg \
+                     (ffplay), or use --audio-player."
+                        .into(),
+                );
+            }
+            None => {}
+        }
+    }
+
+    fn has_sound(&self) -> bool {
+        matches!(&self.screen, Screen::Review(r)
+            if r.card.as_ref().is_some_and(|c| !c.q_sounds.is_empty() || !c.a_sounds.is_empty()))
     }
 
     // ---- drawing ----
@@ -552,6 +618,7 @@ impl App {
     }
 
     fn draw_review(&mut self, out: &mut Stdout, cols: u16, rows: u16) -> Result<()> {
+        let sound = if self.has_sound() { " · r sound" } else { "" };
         let Screen::Review(r) = &self.screen else {
             return Ok(());
         };
@@ -671,7 +738,7 @@ impl App {
                 out,
                 rows - 1,
                 2,
-                "1–4 rate · Space/Enter good · +/- size · u undo · q back",
+                &format!("1–4 rate · Space/Enter good{sound} · +/- size · u undo · q back"),
                 Some(Color::DarkGrey),
             )?;
         } else {
@@ -686,7 +753,7 @@ impl App {
                 out,
                 rows - 1,
                 2,
-                "Space/Enter show answer · +/- size · u undo · q back",
+                &format!("Space/Enter show answer{sound} · +/- size · u undo · q back"),
                 Some(Color::DarkGrey),
             )?;
         }

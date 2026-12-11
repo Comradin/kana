@@ -51,6 +51,8 @@ kana-anki --text-color 202020    # own colour (default: picked from the terminal
 kana-anki --font ~/fonts/MPLUSRounded1c-Regular.ttf
 kana-anki --import Minna_No_Nihongo.apkg     # add a shared deck, then review
 kana-anki --delete-deck "Old deck"           # delete a deck and its cards (asks first)
+kana-anki --no-audio                         # do not play the cards' sounds
+kana-anki --audio-player "mpv --no-video"    # own sound player ({} = the file)
 ```
 
 ### Shared decks (.apkg)
@@ -93,7 +95,18 @@ Keys:
 | Deck list | ↑/↓ or j/k choose, ←/→ fold sub-decks, Enter study, o open/lock lesson, D delete deck (asks first; u undoes it), r refresh, q quit |
 | Question | Space/Enter show answer |
 | Answer | 1 Again, 2 Hard, 3 Good, 4 Easy, Space/Enter Good |
+| Card with sound | r plays the sound again |
 | Always | + / - larger or smaller Japanese text (50–300 %, remembered), u undo last answer, q back to the deck list, Ctrl-C quit |
+
+### Sound
+
+Sounds on a card (`[sound:…]`, e.g. from the deck's audio field) play when the
+question is shown and when the answer is turned over, like in Anki; `r` plays
+them again. kana-anki uses a player that is already installed: `afplay` on
+macOS; `mpv`, `ffplay` (from ffmpeg), `pw-play` or `paplay` on Linux; `mpv` or
+`ffplay`, else PowerShell, on Windows. The deck list says which one it found.
+The sound comes out of the machine kana-anki runs on, so over ssh it plays on
+the remote one. Anki's text-to-speech tags (`{{tts …}}`) are not spoken.
 
 When only learning cards remain (for example a card you answered Again, due
 in a minute), the screen waits and shows the card as soon as it is due.
