@@ -103,11 +103,13 @@ fn unix_query(question: &[u8], timeout: std::time::Duration) -> Vec<u8> {
 }
 
 /// The answer to "ESC [ c" is "ESC [ ? … c".
+#[cfg_attr(not(unix), allow(dead_code))]
 fn da1_seen(reply: &[u8]) -> bool {
     let s = String::from_utf8_lossy(reply);
     s.find("\x1b[?").is_some_and(|i| s[i + 3..].contains('c'))
 }
 
+#[cfg_attr(not(unix), allow(dead_code))]
 fn parse_probe(reply: &[u8]) -> Probe {
     let s = String::from_utf8_lossy(reply);
     let kitty = s.contains("_Gi=31;OK");
