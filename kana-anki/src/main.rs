@@ -43,9 +43,10 @@ struct Args {
     #[arg(long)]
     font: Option<PathBuf>,
 
-    /// Colour of the large Japanese text as hex RGB, e.g. e6e6e6.
-    #[arg(long, default_value = "e6e6e6")]
-    text_color: String,
+    /// Colour of the large Japanese text as hex RGB, e.g. e6e6e6. Default:
+    /// light grey on dark terminal themes, near-black on light ones.
+    #[arg(long)]
+    text_color: Option<String>,
 
     /// Import a shared deck (.apkg, e.g. from ankiweb.net/shared/decks) into
     /// the collection first, like Anki's File > Import. If --collection
@@ -132,9 +133,17 @@ fn main() -> Result<()> {
         }
         return result.and(closed.map_err(Into::into));
     }
-    let color = glyphs::parse_hex_color(&args.text_color)?;
+    let probe = if args.graphics == kitty::GraphicsMode::Text {
+        kitty::Probe::default()
+    } else {
+        kitty::probe()
+    };
+    let color = match &args.text_color {
+        Some(c) => glyphs::parse_hex_color(c)?,
+        None => kitty::text_color_for(probe.background),
+    };
     let font = glyphs::load_font(args.font.as_deref())?;
-    let graphics = kitty::resolve(args.graphics);
+    let graphics = kitty::resolve(args.graphics, probe);
 
     let mut opened = collection::open(&path, args.try_copy, args.import.is_some())?;
     if let Some(n) = own_note {

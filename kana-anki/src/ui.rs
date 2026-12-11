@@ -233,7 +233,13 @@ impl App {
             let step = if c == '-' { -SCALE_STEP } else { SCALE_STEP };
             self.scale = (self.scale + step).clamp(SCALE_MIN, SCALE_MAX);
             save_scale(self.scale);
-            self.message = Some(format!("Japanese text size {:.0} %", self.scale * 100.0));
+            self.message = Some(if self.opts.graphics == GraphicsMode::Kitty {
+                format!("Japanese text size {:.0} %", self.scale * 100.0)
+            } else {
+                "Text size needs Kitty graphics; this terminal shows plain text \
+                 (tmux? try --graphics kitty)."
+                    .to_string()
+            });
             return Ok(true);
         }
         let review = match &self.screen {

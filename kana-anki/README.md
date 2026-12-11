@@ -3,7 +3,10 @@
 Review your Anki decks in the terminal. Short Japanese text on a card (a word
 in kanji or kana) is drawn large as an image with the Kitty graphics protocol
 (Ghostty, Kitty, WezTerm), in Noto Sans JP; other terminals show it as bold
-text.
+text. kana-anki asks the terminal itself whether it can show images (so it
+also works over ssh) and picks a dark or light text colour to match its
+background. Inside tmux images need passthrough; use `--graphics kitty` with
+`set -g allow-passthrough on`, or run outside tmux.
 
 Prototype. Runs on Linux, macOS and Windows.
 
@@ -44,7 +47,7 @@ kana-anki --profile Marcus       # another Anki profile
 kana-anki --collection path/to/collection.anki2
 kana-anki --try-copy             # practise on a copy
 kana-anki --graphics text        # no images
-kana-anki --text-color 202020    # dark text for a light terminal theme
+kana-anki --text-color 202020    # own colour (default: picked from the terminal's background)
 kana-anki --font ~/fonts/MPLUSRounded1c-Regular.ttf
 kana-anki --import Minna_No_Nihongo.apkg     # add a shared deck, then review
 kana-anki --delete-deck "Old deck"           # delete a deck and its cards (asks first)

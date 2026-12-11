@@ -1714,6 +1714,7 @@ dependencies = [
  "crossterm",
  "dirs",
  "flate2",
+ "libc",
  "regex",
  "tokio",
  "unicode-width",
