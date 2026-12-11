@@ -16,18 +16,124 @@ pub enum GraphicsMode {
     Text,
 }
 
-/// Picks Kitty graphics when the terminal announces itself as one that
-/// supports them; plain text otherwise.
-pub fn resolve(mode: GraphicsMode) -> GraphicsMode {
+/// What the terminal said about itself.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+pub struct Probe {
+    /// It answered the Kitty graphics query with OK.
+    pub kitty: bool,
+    /// Its background colour, if it told us (OSC 11).
+    pub background: Option<[u8; 3]>,
+}
+
+/// Picks Kitty graphics when the terminal supports them (it answered the
+/// graphics query, or announces itself as Kitty, Ghostty or WezTerm);
+/// plain text otherwise.
+pub fn resolve(mode: GraphicsMode, probe: Probe) -> GraphicsMode {
     match mode {
         GraphicsMode::Auto => {
-            if detect(|k| std::env::var(k).ok()) {
+            if probe.kitty || detect(|k| std::env::var(k).ok()) {
                 GraphicsMode::Kitty
             } else {
                 GraphicsMode::Text
             }
         }
         m => m,
+    }
+}
+
+/// Asks the terminal whether it supports Kitty graphics and what its
+/// background colour is. Works over ssh too, as it asks the terminal itself
+/// rather than looking at environment variables. A primary device
+/// attributes request goes last: every terminal answers it, so we know when
+/// to stop waiting. Unix only; elsewhere nothing is asked.
+pub fn probe() -> Probe {
+    #[cfg(unix)]
+    {
+        if crossterm::terminal::enable_raw_mode().is_err() {
+            return Probe::default();
+        }
+        let reply = unix_query(
+            b"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b]11;?\x1b\\\x1b[c",
+            std::time::Duration::from_millis(500),
+        );
+        let _ = crossterm::terminal::disable_raw_mode();
+        parse_probe(&reply)
+    }
+    #[cfg(not(unix))]
+    {
+        Probe::default()
+    }
+}
+
+#[cfg(unix)]
+fn unix_query(question: &[u8], timeout: std::time::Duration) -> Vec<u8> {
+    use std::io::Read;
+    use std::os::fd::AsRawFd;
+    let mut out = std::io::stdout();
+    if out.write_all(question).and_then(|_| out.flush()).is_err() {
+        return vec![];
+    }
+    let stdin = std::io::stdin();
+    let fd = stdin.as_raw_fd();
+    let end = std::time::Instant::now() + timeout;
+    let mut reply = Vec::new();
+    let mut lock = stdin.lock();
+    while !da1_seen(&reply) {
+        let left = end.saturating_duration_since(std::time::Instant::now());
+        if left.is_zero() {
+            break;
+        }
+        let mut pfd = libc::pollfd {
+            fd,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: one valid pollfd for the duration of the call.
+        let n = unsafe { libc::poll(&mut pfd, 1, left.as_millis().max(1) as libc::c_int) };
+        if n <= 0 {
+            break;
+        }
+        let mut buf = [0u8; 256];
+        match lock.read(&mut buf) {
+            Ok(0) | Err(_) => break,
+            Ok(k) => reply.extend_from_slice(&buf[..k]),
+        }
+    }
+    reply
+}
+
+/// The answer to "ESC [ c" is "ESC [ ? … c".
+fn da1_seen(reply: &[u8]) -> bool {
+    let s = String::from_utf8_lossy(reply);
+    s.find("\x1b[?").is_some_and(|i| s[i + 3..].contains('c'))
+}
+
+fn parse_probe(reply: &[u8]) -> Probe {
+    let s = String::from_utf8_lossy(reply);
+    let kitty = s.contains("_Gi=31;OK");
+    let background = s.find("]11;rgb:").and_then(|i| {
+        let rest = &s[i + 8..];
+        let end = rest.find(['\x1b', '\x07']).unwrap_or(rest.len());
+        let parts: Vec<u8> = rest[..end]
+            .split('/')
+            .filter_map(|h| {
+                let h = &h[..h.len().min(2)];
+                u8::from_str_radix(h, 16).ok()
+            })
+            .collect();
+        (parts.len() == 3).then(|| [parts[0], parts[1], parts[2]])
+    });
+    Probe { kitty, background }
+}
+
+/// A text colour that stands out on `background`: light grey on dark
+/// themes, near-black on light ones.
+pub fn text_color_for(background: Option<[u8; 3]>) -> [u8; 3] {
+    match background {
+        Some([r, g, b]) if 0.2126 * r as f32 + 0.7152 * g as f32 + 0.0722 * b as f32 > 128.0 => {
+            [0x20, 0x20, 0x20]
+        }
+        _ => [0xe6, 0xe6, 0xe6],
     }
 }
 
@@ -95,6 +201,22 @@ mod tests {
         assert!(detect(env(&[("KITTY_WINDOW_ID", "1")])));
         assert!(!detect(env(&[("TERM", "xterm-256color")])));
         assert!(!detect(env(&[("TERM", "xterm-ghostty"), ("TMUX", "x")])));
+    }
+
+    #[test]
+    fn parses_terminal_replies() {
+        let ghostty = b"\x1b_Gi=31;OK\x1b\\\x1b]11;rgb:fafa/f9f9/f5f5\x1b\\\x1b[?62;22;52c";
+        let p = parse_probe(ghostty);
+        assert!(p.kitty);
+        assert_eq!(p.background, Some([0xfa, 0xf9, 0xf5]));
+        assert!(da1_seen(ghostty));
+        assert_eq!(text_color_for(p.background), [0x20, 0x20, 0x20]);
+
+        let plain = b"\x1b]11;rgb:1e/1e/1e\x07\x1b[?1;2c";
+        let p = parse_probe(plain);
+        assert!(!p.kitty);
+        assert_eq!(text_color_for(p.background), [0xe6, 0xe6, 0xe6]);
+        assert!(!da1_seen(b"\x1b_Gi=31;OK\x1b\\"));
     }
 
     #[test]
