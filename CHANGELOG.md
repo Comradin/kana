@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.0](https://github.com/Comradin/kana/compare/v0.8.0...v0.9.0) (2026-12-11)
+
+
+### New
+
+* **anki:** terminal Anki review client in Rust (prototype) ([87013b3](https://github.com/Comradin/kana/commit/87013b36eb3748fc5e7214eeb71e0fa7f83cb75a))
+
+
+### Improvements and fixes
+
+* **vocab:** update word data from JMdict ([45f128f](https://github.com/Comradin/kana/commit/45f128f55c1e8a6f3d35897da596a8e2074d4f04))
+
 ## [0.8.0](https://github.com/Comradin/kana/compare/v0.7.0...v0.8.0) (2026-10-27)
 
 **Reading practice: read more words, faster.** Tick *Settings → Words → Reading practice*, and any word whose kana you have all learned may fall, whether you have met it in a word package or not. It trains how fast you read, not your vocabulary.
