@@ -45,7 +45,7 @@ struct Args {
     font: Option<PathBuf>,
 
     /// Colour of the large Japanese text as hex RGB, e.g. e6e6e6. Default:
-    /// light grey on dark terminal themes, near-black on light ones.
+    /// light grey on dark terminal themes, near-black on light ones; checked again for every card, so a theme that switches (light by day, dark at night) is followed.
     #[arg(long)]
     text_color: Option<String>,
 
@@ -199,6 +199,7 @@ fn main() -> Result<()> {
             graphics,
             font,
             color,
+            auto_color: args.text_color.is_none(),
             gate,
             note: opened.note,
             player,

@@ -23,6 +23,8 @@ pub struct Options {
     pub graphics: GraphicsMode,
     pub font: FontArc,
     pub color: [u8; 3],
+    /// The colour follows the terminal's background (no --text-color).
+    pub auto_color: bool,
     pub gate: crate::lessons::Gate,
     pub note: String,
     /// Plays the cards' sounds; None without a player (or with --no-audio).
@@ -332,6 +334,7 @@ impl App {
                 if let Screen::Review(r) = &mut self.screen {
                     r.revealed = true;
                 }
+                self.follow_background();
                 self.play_sounds(true, true);
             }
             KeyCode::Char(' ') | KeyCode::Enter => self.answer(col, Rating::Good)?,
@@ -445,11 +448,28 @@ impl App {
                 labels,
                 shown_at: Instant::now(),
             });
+            self.follow_background();
             self.play_sounds(false, true);
         } else if let Some(p) = &mut self.opts.player {
             p.stop();
         }
         Ok(())
+    }
+
+    /// Picks the text colour again if the terminal's background changed
+    /// (light by day, dark at night).
+    fn follow_background(&mut self) {
+        if !self.opts.auto_color || self.opts.graphics != GraphicsMode::Kitty {
+            return;
+        }
+        let Some(bg) = kitty::background() else {
+            return;
+        };
+        let color = kitty::text_color_for(Some(bg));
+        if color != self.opts.color {
+            self.opts.color = color;
+            self.images.clear();
+        }
     }
 
     /// Plays the question's sounds, or the answer's. Right after turning

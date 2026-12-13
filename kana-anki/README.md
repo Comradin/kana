@@ -47,7 +47,7 @@ kana-anki --profile Marcus       # another Anki profile
 kana-anki --collection path/to/collection.anki2
 kana-anki --try-copy             # practise on a copy
 kana-anki --graphics text        # no images
-kana-anki --text-color 202020    # own colour (default: picked from the terminal's background)
+kana-anki --text-color 202020    # own colour (default: follows the terminal's background, also when it switches)
 kana-anki --font ~/fonts/MPLUSRounded1c-Regular.ttf
 kana-anki --import Minna_No_Nihongo.apkg     # add a shared deck, then review
 kana-anki --delete-deck "Old deck"           # delete a deck and its cards (asks first)
