@@ -65,19 +65,37 @@ pub fn probe() -> Probe {
     }
 }
 
+/// Asks the terminal for its background colour again (themes can switch
+/// while kana-anki runs, e.g. light by day and dark at night). The terminal
+/// must already be in raw mode. Unix only.
+pub fn background() -> Option<[u8; 3]> {
+    #[cfg(unix)]
+    {
+        let reply = unix_query(
+            b"\x1b]11;?\x1b\\\x1b[c",
+            std::time::Duration::from_millis(300),
+        );
+        parse_probe(&reply).background
+    }
+    #[cfg(not(unix))]
+    {
+        None
+    }
+}
+
+/// Writes `question` and reads the terminal's answer straight from the
+/// file descriptor (not through std's buffered stdin, which could swallow
+/// keys meant for crossterm) until the device attributes reply arrives.
 #[cfg(unix)]
 fn unix_query(question: &[u8], timeout: std::time::Duration) -> Vec<u8> {
-    use std::io::Read;
     use std::os::fd::AsRawFd;
     let mut out = std::io::stdout();
     if out.write_all(question).and_then(|_| out.flush()).is_err() {
         return vec![];
     }
-    let stdin = std::io::stdin();
-    let fd = stdin.as_raw_fd();
+    let fd = std::io::stdin().as_raw_fd();
     let end = std::time::Instant::now() + timeout;
     let mut reply = Vec::new();
-    let mut lock = stdin.lock();
     while !da1_seen(&reply) {
         let left = end.saturating_duration_since(std::time::Instant::now());
         if left.is_zero() {
@@ -94,10 +112,12 @@ fn unix_query(question: &[u8], timeout: std::time::Duration) -> Vec<u8> {
             break;
         }
         let mut buf = [0u8; 256];
-        match lock.read(&mut buf) {
-            Ok(0) | Err(_) => break,
-            Ok(k) => reply.extend_from_slice(&buf[..k]),
+        // SAFETY: buf is valid for buf.len() bytes.
+        let k = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
+        if k <= 0 {
+            break;
         }
+        reply.extend_from_slice(&buf[..k as usize]);
     }
     reply
 }
