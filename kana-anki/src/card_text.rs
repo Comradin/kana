@@ -24,7 +24,14 @@ static ENTITY: LazyLock<Regex> =
 static READING: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[[^\]]*\]").unwrap());
 /// Anki's furigana syntax: base text up to the previous space, then the
 /// reading in brackets: "日本語[にほんご]", " 四[よん]".
-static RUBY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"([^\s\[\]]+)\[([^\]]*)\]").unwrap());
+static RUBY: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"([^\s\[\]\x{E000}]+)\[([^\]]*)\]").unwrap());
+static RUBY_OPEN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)<ruby\b[^>]*>").unwrap());
+
+/// Marks where a <ruby> element started, so its reading covers only its own
+/// base: "~から<ruby>来<rt>き</rt></ruby>" must put き over 来, not over
+/// "~から来". Never shown.
+const RUBY_START: char = '\u{E000}';
 
 /// One side of a card, ready for the terminal.
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -60,7 +67,7 @@ pub fn side(html: &str) -> Side {
 }
 
 fn is_big_candidate(line: &str) -> bool {
-    let plain = READING.replace_all(line, "");
+    let plain = READING.replace_all(line, "").replace(RUBY_START, "");
     let n = plain.chars().count();
     // Mixed lines like "にほんご – Japanisch" stay text.
     n > 0
@@ -77,7 +84,8 @@ pub fn ruby_segments(line: &str) -> Vec<(String, Option<String>)> {
     let mut last = 0;
     for c in RUBY.captures_iter(line) {
         let m = c.get(0).unwrap();
-        let mut text = &line[last..m.start()];
+        let text = line[last..m.start()].replace(RUBY_START, "");
+        let mut text = text.as_str();
         // The space that only marks where a ruby group starts (Anki drops
         // it): "日本語を 勉強[べんきょう]" reads "日本語を勉強". Spaces next to
         // other text ("四 / 四") stay.
@@ -96,8 +104,9 @@ pub fn ruby_segments(line: &str) -> Vec<(String, Option<String>)> {
         ));
         last = m.end();
     }
-    if last < line.len() {
-        segs.push((line[last..].to_string(), None));
+    let rest = line[last..].replace(RUBY_START, "");
+    if !rest.is_empty() {
+        segs.push((rest, None));
     }
     segs
 }
@@ -118,6 +127,7 @@ pub fn html_to_lines(html: &str) -> Vec<String> {
     let s = RP.replace_all(&s, "");
     // Furigana as 漢字[かんじ], the way Anki fields write it.
     let s = RT.replace_all(&s, "[$1]");
+    let s = RUBY_OPEN.replace_all(&s, RUBY_START.to_string().as_str());
     let s = IMG.replace_all(&s, "[image]");
     let s = HR.replace_all(&s, "\n───\n");
     let s = BREAK.replace_all(&s, "\n");
@@ -128,6 +138,12 @@ pub fn html_to_lines(html: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for raw in s.lines() {
         let line = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+        // After a space or at the start, the reading cannot reach further
+        // left anyway: drop the marker there.
+        let line = line
+            .replace(&format!(" {RUBY_START}"), " ")
+            .trim_start_matches(RUBY_START)
+            .to_string();
         // Block tags in a row would leave blank lines; the screen is
         // small, so drop them all.
         if !line.is_empty() {
@@ -184,6 +200,17 @@ mod tests {
 
     #[test]
     fn furigana_stays_with_the_big_text() {
+        // Anki's {{furigana:}} output: the reading belongs to 来 alone.
+        let s = side("~から<ruby><rb>来</rb><rt>き</rt></ruby>ました｡");
+        let segs = ruby_segments(s.big.as_deref().unwrap());
+        assert_eq!(
+            segs,
+            vec![
+                ("~から".to_string(), None),
+                ("来".to_string(), Some("き".to_string())),
+                ("ました｡".to_string(), None),
+            ]
+        );
         let s = side("<ruby>猫<rt>ねこ</rt></ruby>");
         assert_eq!(s.big.as_deref(), Some("猫[ねこ]"));
         assert!(s.lines.is_empty());
