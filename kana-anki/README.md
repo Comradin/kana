@@ -104,7 +104,7 @@ Sounds on a card (`[sound:…]`, e.g. from the deck's audio field) play when the
 question is shown and when the answer is turned over, like in Anki; `r` plays
 them again. kana-anki uses a player that is already installed: `afplay` on
 macOS; `mpv`, `ffplay` (from ffmpeg), `pw-play` or `paplay` on Linux; `mpv` or
-`ffplay`, else PowerShell, on Windows. The deck list says which one it found.
+`ffplay`, else PowerShell, on Windows. If none is found, the deck list says so.
 The sound comes out of the machine kana-anki runs on, so over ssh it plays on
 the remote one. Anki's text-to-speech tags (`{{tts …}}`) are not spoken.
 
