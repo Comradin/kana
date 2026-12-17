@@ -160,7 +160,7 @@ pub fn open(path: &Path, try_copy: bool, create: bool) -> Result<Opened> {
         let col = build(path)?;
         return Ok(Opened {
             col,
-            note: format!("{} (new collection)", path.display()),
+            note: String::new(),
             temp_dir: None,
             created: Some(path.to_path_buf()),
             media: media_folder(path),
@@ -176,10 +176,7 @@ pub fn open(path: &Path, try_copy: bool, create: bool) -> Result<Opened> {
         })?;
         return Ok(Opened {
             col,
-            note: format!(
-                "Throwaway copy of {} – answers are not saved.",
-                path.display()
-            ),
+            note: "Throwaway copy – answers are not saved.".to_string(),
             temp_dir: Some(dir),
             created: None,
             media: media_folder(path),
@@ -188,10 +185,10 @@ pub fn open(path: &Path, try_copy: bool, create: bool) -> Result<Opened> {
 
     let col = build(path)?;
     // We hold the lock now, so the file cannot change under the copy.
-    let backup = backup(path).context("backing up the collection")?;
+    backup(path).context("backing up the collection")?;
     Ok(Opened {
         col,
-        note: format!("{} · backup: {}", path.display(), backup.display()),
+        note: String::new(),
         temp_dir: None,
         created: None,
         media: media_folder(path),

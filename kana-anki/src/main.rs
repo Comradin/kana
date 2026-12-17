@@ -21,7 +21,8 @@ use clap::Parser;
 #[command(version, about)]
 struct Args {
     /// Path to a collection.anki2 file. Defaults to the Anki profile's
-    /// collection (see --profile).
+    /// collection (see --profile) if Anki is installed, else kana-anki's own
+    /// in ~/.local/share/kana-anki (%LOCALAPPDATA%\kana-anki on Windows).
     #[arg(long, short)]
     collection: Option<PathBuf>,
 
@@ -109,16 +110,12 @@ fn main() -> Result<()> {
         return Ok(());
     }
 
-    let mut own_note = None;
     let path = match args.collection {
         Some(p) => p,
         None => {
             match collection::default_collection(args.profile.as_deref(), args.import.is_some())? {
                 collection::Choice::Anki(p) => p,
-                collection::Choice::Own(p) => {
-                    own_note = Some("kana-anki's own collection (no Anki profile found)");
-                    p
-                }
+                collection::Choice::Own(p) => p,
             }
         }
     };
@@ -157,12 +154,9 @@ fn main() -> Result<()> {
     let graphics = kitty::resolve(args.graphics, probe);
 
     let mut opened = collection::open(&path, args.try_copy, args.import.is_some())?;
-    if let Some(n) = own_note {
-        opened.note = format!("{n} · {}", opened.note);
-    }
     if let Some(apkg) = &args.import {
         match collection::import_apkg(&mut opened.col, apkg) {
-            Ok(summary) => opened.note = format!("{summary} · {}", opened.note),
+            Ok(summary) => opened.note = join_note(&summary, &opened.note),
             Err(e) => {
                 let _ = opened.col.close(None);
                 if let Some(dir) = opened.temp_dir {
@@ -188,10 +182,8 @@ fn main() -> Result<()> {
         }
         .map(|cmd| audio::Player::new(cmd, opened.media.clone()))
     };
-    if let Some(p) = &player {
-        opened.note = format!("{} · sound: {}", opened.note, p.player_name());
-    } else if !args.no_audio {
-        opened.note = format!("{} · no sound player found", opened.note);
+    if player.is_none() && !args.no_audio {
+        opened.note = join_note(&opened.note, "no sound player found (see --audio-player)");
     }
     let result = ui::run(
         opened.col,
@@ -262,4 +254,13 @@ fn delete_deck(col: &mut anki::prelude::Collection, deck: &str) -> Result<()> {
     let removed = col.remove_decks_and_child_decks(&[id])?.output;
     println!("Deleted \"{deck}\" ({removed} cards).");
     Ok(())
+}
+
+/// Joins two status notes with " · ", leaving out empty ones.
+fn join_note(a: &str, b: &str) -> String {
+    match (a.is_empty(), b.is_empty()) {
+        (true, _) => b.to_string(),
+        (_, true) => a.to_string(),
+        _ => format!("{a} · {b}"),
+    }
 }

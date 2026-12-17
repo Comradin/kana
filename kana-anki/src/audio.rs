@@ -60,10 +60,6 @@ impl PlayerCmd {
             .stderr(Stdio::null());
         cmd
     }
-
-    pub fn name(&self) -> &str {
-        &self.0[0]
-    }
 }
 
 /// `--audio-player "mpv --no-video"`: split on spaces.
@@ -134,10 +130,6 @@ impl Player {
             media,
             current: None,
         }
-    }
-
-    pub fn player_name(&self) -> &str {
-        self.cmd.name()
     }
 
     /// Starts playing `files` (names in the media folder) one after another.

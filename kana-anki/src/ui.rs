@@ -553,14 +553,18 @@ impl App {
     }
 
     fn draw_decks(&self, out: &mut Stdout, cols: u16, rows: u16) -> Result<()> {
-        put_styled(out, 0, 2, "kana-anki", Some(Color::Cyan), true)?;
-        put(
-            out,
-            1,
-            2,
-            &clip(&self.opts.note, cols as usize - 4),
-            Some(Color::DarkGrey),
-        )?;
+        put_styled(out, 0, 2, &program_name(), Some(Color::Cyan), true)?;
+        // Only what needs attention (throwaway copy, import result, no
+        // sound player); where the collection lives is in --help.
+        if !self.opts.note.is_empty() {
+            put(
+                out,
+                1,
+                2,
+                &clip(&self.opts.note, cols as usize - 4),
+                Some(Color::DarkGrey),
+            )?;
+        }
         let count_x = cols.saturating_sub(22);
         put(out, 3, 2, "Deck", Some(Color::DarkGrey))?;
         put(
@@ -965,6 +969,20 @@ fn center(out: &mut Stdout, y: u16, cols: u16, s: &str, color: Option<Color>) ->
 }
 
 /// A line with furigana as plain text: 四(よん).
+/// The name the program was started as (e.g. "genki" if the binary was
+/// renamed), else "kana-anki".
+fn program_name() -> String {
+    std::env::args_os()
+        .next()
+        .and_then(|a| {
+            std::path::Path::new(&a)
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+        })
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "kana-anki".into())
+}
+
 fn ruby_text(line: &str) -> String {
     card_text::ruby_segments(line)
         .into_iter()
