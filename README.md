@@ -11,8 +11,8 @@ Kana is an interactive typing game that helps you learn Japanese Hiragana and Ka
 Kana is a Fyne v2 desktop app (`kana-desktop`).
 
 [`genki`](kana-anki/README.md) is a separate terminal tool (Rust) for reviewing your Anki
-decks, with large Japanese text via the Kitty graphics protocol. It is not part of the game's
-releases.
+decks, with large Japanese text via the Kitty graphics protocol. It has releases of its
+own, tagged `genki-v0.x.y`.
 
 ## Features
 
@@ -608,6 +608,14 @@ Repository settings this relies on (set once by hand):
   must be enabled, so release-please can open its PR.
 - `main` must have no required status checks: release PRs opened with the default token do
   not trigger CI, so a required check would block them forever.
+
+### genki releases
+
+release-please keeps a second release PR for genki, "chore(main): release genki 0.x.y", from the
+commits that touch `kana-anki/`. It raises the version in `kana-anki/Cargo.toml` and
+`Cargo.lock` and writes `kana-anki/CHANGELOG.md`. Merging it creates the tag `genki-v0.x.y`; the
+same run builds and attaches the Linux, macOS and Windows packages. The newest Kana release
+stays GitHub's "latest". `scripts/release-notes.sh` handles only Kana's release PR.
 
 ### Word data updates
 
