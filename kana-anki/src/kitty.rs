@@ -66,7 +66,7 @@ pub fn probe() -> Probe {
 }
 
 /// Asks the terminal for its background colour again (themes can switch
-/// while kana-anki runs, e.g. light by day and dark at night). The terminal
+/// while genki runs, e.g. light by day and dark at night). The terminal
 /// must already be in raw mode. Unix only.
 pub fn background() -> Option<[u8; 3]> {
     #[cfg(unix)]

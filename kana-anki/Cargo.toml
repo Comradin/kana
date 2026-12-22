@@ -1,5 +1,5 @@
 [package]
-name = "kana-anki"
+name = "genki"
 version = "0.1.0"
 edition = "2021"
 description = "Review Anki decks in the terminal, with large Japanese text via the Kitty graphics protocol"

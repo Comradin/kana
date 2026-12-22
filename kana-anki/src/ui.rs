@@ -116,7 +116,7 @@ const SCALE_MIN: f32 = 0.5;
 const SCALE_MAX: f32 = 3.0;
 const SCALE_STEP: f32 = 0.25;
 
-/// The chosen text size lives in kana-anki's data folder as `text-scale`.
+/// The chosen text size lives in genki's data folder as `text-scale`.
 fn scale_file() -> Option<std::path::PathBuf> {
     crate::collection::data_dir()
         .ok()
@@ -231,7 +231,7 @@ impl App {
                 let cards = col.remove_decks_and_child_decks(&[id])?.output;
                 self.load_decks(col)?;
                 self.message = Some(format!(
-                    "Deleted \"{name}\" ({cards} cards). u undoes it while kana-anki is open."
+                    "Deleted \"{name}\" ({cards} cards). u undoes it while genki is open."
                 ));
             } else {
                 self.message = Some("Not deleted.".into());
@@ -969,8 +969,8 @@ fn center(out: &mut Stdout, y: u16, cols: u16, s: &str, color: Option<Color>) ->
 }
 
 /// A line with furigana as plain text: 四(よん).
-/// The name the program was started as (e.g. "genki" if the binary was
-/// renamed), else "kana-anki".
+/// The name the program was started as (it may have been renamed),
+/// else "genki".
 fn program_name() -> String {
     std::env::args_os()
         .next()
@@ -980,7 +980,7 @@ fn program_name() -> String {
                 .map(|s| s.to_string_lossy().into_owned())
         })
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "kana-anki".into())
+        .unwrap_or_else(|| "genki".into())
 }
 
 fn ruby_text(line: &str) -> String {

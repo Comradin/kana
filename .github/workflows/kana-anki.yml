@@ -55,8 +55,8 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: kana-anki-${{ runner.os }}
+          name: genki-${{ runner.os }}
           path: |
-            kana-anki/target/release/kana-anki
-            kana-anki/target/release/kana-anki.exe
+            kana-anki/target/release/genki
+            kana-anki/target/release/genki.exe
           if-no-files-found: error

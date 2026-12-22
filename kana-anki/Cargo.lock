@@ -1205,6 +1205,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "genki"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "anki",
+ "anki_proto",
+ "anyhow",
+ "base64",
+ "clap",
+ "crossterm",
+ "dirs",
+ "flate2",
+ "libc",
+ "regex",
+ "tokio",
+ "unicode-width",
+]
+
+[[package]]
 name = "getopts"
 version = "0.2.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1699,25 +1718,6 @@ checksum = "1cfaf33c695fc6e08064efbc1f72ec937429614f25eef83af942d0e227c3a28f"
 dependencies = [
  "once_cell",
  "wasm-bindgen",
-]
-
-[[package]]
-name = "kana-anki"
-version = "0.1.0"
-dependencies = [
- "ab_glyph",
- "anki",
- "anki_proto",
- "anyhow",
- "base64",
- "clap",
- "crossterm",
- "dirs",
- "flate2",
- "libc",
- "regex",
- "tokio",
- "unicode-width",
 ]
 
 [[package]]

@@ -1,7 +1,7 @@
 //! Plays a card's sounds ([sound:x.mp3]) with a player program that is
 //! already installed: afplay on macOS; mpv, ffplay, pw-play or paplay on
 //! Linux; mpv or ffplay, else PowerShell's media player, on Windows. The
-//! sound comes out of the machine kana-anki runs on (over ssh: the remote
+//! sound comes out of the machine genki runs on (over ssh: the remote
 //! one).
 
 use std::path::{Path, PathBuf};

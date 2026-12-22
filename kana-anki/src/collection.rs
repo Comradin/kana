@@ -48,7 +48,7 @@ pub fn anki_bases() -> Vec<PathBuf> {
     bases
 }
 
-/// kana-anki's data folder: `$XDG_DATA_HOME/kana-anki`, else
+/// genki's data folder: `$XDG_DATA_HOME/kana-anki`, else
 /// `~/.local/share/kana-anki`, on Linux and macOS alike (macOS deliberately
 /// not ~/Library, so both systems look the same); `%LOCALAPPDATA%\kana-anki`
 /// on Windows.
@@ -68,7 +68,7 @@ pub fn data_dir() -> Result<PathBuf> {
     Ok(base.join("kana-anki"))
 }
 
-/// kana-anki's own collection, used when there is no Anki on this computer.
+/// genki's own collection, used when there is no Anki on this computer.
 pub fn own_collection_path() -> Result<PathBuf> {
     Ok(data_dir()?.join("collection.anki2"))
 }
@@ -90,14 +90,14 @@ fn profiles_in(base: &Path) -> Vec<String> {
 pub enum Choice {
     /// An Anki profile's collection.
     Anki(PathBuf),
-    /// kana-anki's own collection (no Anki profile on this computer).
+    /// genki's own collection (no Anki profile on this computer).
     Own(PathBuf),
 }
 
 /// Picks the collection when --collection is not given:
 /// 1. the named profile (default "User 1") in one of the Anki folders;
 /// 2. without --profile, the only profile there is, if there is one;
-/// 3. without any Anki profile, kana-anki's own collection, if it exists or
+/// 3. without any Anki profile, genki's own collection, if it exists or
 ///    `create` is set (importing a deck creates it).
 pub fn default_collection(profile: Option<&str>, create: bool) -> Result<Choice> {
     let bases = anki_bases();
@@ -136,8 +136,8 @@ pub fn default_collection(profile: Option<&str>, create: bool) -> Result<Choice>
     let looked: Vec<String> = bases.iter().map(|b| format!("  {}", b.display())).collect();
     bail!(
         "no Anki collection found. Looked in:\n{}\n\
-         To start without Anki, import a deck; kana-anki then keeps its own collection at\n  {}\n\
-         e.g.  kana-anki --import deck.apkg\n\
+         To start without Anki, import a deck; genki then keeps its own collection at\n  {}\n\
+         e.g.  genki --import deck.apkg\n\
          Or pass --collection <path to collection.anki2>, or set ANKI_BASE.",
         looked.join("\n"),
         own.display()
@@ -210,7 +210,7 @@ fn check_not_package(path: &Path, flag: &str) -> Result<()> {
     match ext.as_str() {
         "apkg" if flag == "--collection" => bail!(
             "{} is a deck package (.apkg), not a collection.\n\
-             Import it into your collection with:\n  kana-anki --import \"{}\"\n\
+             Import it into your collection with:\n  genki --import \"{}\"\n\
              (add --collection <new file>.anki2 to put it into a collection of its own)",
             path.display(),
             path.display()
@@ -271,8 +271,8 @@ fn build(path: &Path) -> Result<Collection> {
                  or use --try-copy to review a throwaway copy."
             ),
             AnkiError::DbError { source } if source.kind == DbErrorKind::FileTooNew => anyhow!(
-                "the collection was written by a newer Anki than kana-anki knows. \
-                 Update kana-anki (its Anki core version is set in Cargo.toml)."
+                "the collection was written by a newer Anki than genki knows. \
+                 Update genki (its Anki core version is set in Cargo.toml)."
             ),
             _ => anyhow!("opening {}: {e:?}", path.display()),
         })
@@ -293,7 +293,7 @@ fn wal_path(p: &Path) -> PathBuf {
     PathBuf::from(s)
 }
 
-/// Copies the collection to kana-anki's own backup folder and keeps the
+/// Copies the collection to genki's own backup folder and keeps the
 /// newest KEEP_BACKUPS copies. Anki's own backups are not touched.
 fn backup(path: &Path) -> Result<PathBuf> {
     let dir = data_dir()?.join("backups");
