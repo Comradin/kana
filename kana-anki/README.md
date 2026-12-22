@@ -1,9 +1,9 @@
-# kana-anki
+# genki
 
 Review your Anki decks in the terminal. Short Japanese text on a card (a word
 in kanji or kana) is drawn large as an image with the Kitty graphics protocol
 (Ghostty, Kitty, WezTerm), in Noto Sans JP; other terminals show it as bold
-text. kana-anki asks the terminal itself whether it can show images (so it
+text. genki asks the terminal itself whether it can show images (so it
 also works over ssh) and picks a dark or light text colour to match its
 background. Inside tmux images need passthrough; use `--graphics kitty` with
 `set -g allow-passthrough on`, or run outside tmux.
@@ -12,7 +12,7 @@ Prototype. Runs on Linux, macOS and Windows.
 
 ## How it works
 
-kana-anki opens your `collection.anki2` with **Anki's own Rust core**
+genki opens your `collection.anki2` with **Anki's own Rust core**
 ([rslib](https://github.com/ankitects/anki/tree/main/rslib), the code that runs
 inside Anki desktop). So:
 
@@ -26,33 +26,33 @@ inside Anki desktop). So:
 
 ### Keeping your collection safe
 
-- Anki desktop locks the collection while it is open, and so does kana-anki.
-  If Anki is running, kana-anki refuses to open the collection and tells you
+- Anki desktop locks the collection while it is open, and so does genki.
+  If Anki is running, genki refuses to open the collection and tells you
   so; the two never write at the same time. **Close Anki before reviewing in
   the terminal, then sync in Anki afterwards.**
-- Before every session kana-anki copies the collection to its own backup
-  folder and keeps the ten newest copies (`backups/` in kana-anki's data
+- Before every session genki copies the collection to its own backup
+  folder and keeps the ten newest copies (`backups/` in genki's data
   folder, see below).
 - `--try-copy` reviews a throwaway copy: nothing you answer is saved. Use it
   for a first try.
 - The Anki core version is pinned in `Cargo.toml` (currently 26.09.5). If your
-  Anki desktop is newer and has changed the database format, kana-anki says
+  Anki desktop is newer and has changed the database format, genki says
   so instead of opening it; bump the tag then.
 
 ## Usage
 
 ```sh
-kana-anki                        # profile "User 1"
-kana-anki --profile Marcus       # another Anki profile
-kana-anki --collection path/to/collection.anki2
-kana-anki --try-copy             # practise on a copy
-kana-anki --graphics text        # no images
-kana-anki --text-color 202020    # own colour (default: follows the terminal's background, also when it switches)
-kana-anki --font ~/fonts/MPLUSRounded1c-Regular.ttf
-kana-anki --import Minna_No_Nihongo.apkg     # add a shared deck, then review
-kana-anki --delete-deck "Old deck"           # delete a deck and its cards (asks first)
-kana-anki --no-audio                         # do not play the cards' sounds
-kana-anki --audio-player "mpv --no-video"    # own sound player ({} = the file)
+genki                        # profile "User 1"
+genki --profile Marcus       # another Anki profile
+genki --collection path/to/collection.anki2
+genki --try-copy             # practise on a copy
+genki --graphics text        # no images
+genki --text-color 202020    # own colour (default: follows the terminal's background, also when it switches)
+genki --font ~/fonts/MPLUSRounded1c-Regular.ttf
+genki --import Minna_No_Nihongo.apkg     # add a shared deck, then review
+genki --delete-deck "Old deck"           # delete a deck and its cards (asks first)
+genki --no-audio                         # do not play the cards' sounds
+genki --audio-player "mpv --no-video"    # own sound player ({} = the file)
 ```
 
 ### Shared decks (.apkg)
@@ -62,8 +62,8 @@ is a `.apkg` package, not a collection, so it cannot be opened with
 `--collection`. Import it instead, like Anki's File > Import:
 
 ```sh
-kana-anki --import Minna_No_Nihongo_2_vocab.apkg                 # into your Anki profile (or kana-anki's own collection)
-kana-anki --import deck.apkg --collection ~/japanisch.anki2      # into a new collection of its own
+genki --import Minna_No_Nihongo_2_vocab.apkg                 # into your Anki profile (or genki's own collection)
+genki --import deck.apkg --collection ~/japanisch.anki2      # into a new collection of its own
 ```
 
 New notes are added, notes you already have are updated if the package has
@@ -73,19 +73,20 @@ collection, so it shows up in Anki desktop and syncs like any other change
 (the usual backup is taken first). With `--try-copy` it goes into the
 throwaway copy only.
 
-Without `--collection`, kana-anki looks for your Anki profile where Anki keeps
+Without `--collection`, genki looks for your Anki profile where Anki keeps
 it: `~/.local/share/Anki2` (Linux; also the Flatpak's
 `~/.var/app/net.ankiweb.Anki/data/Anki2`), `~/Library/Application Support/Anki2`
 (macOS), `%APPDATA%\Anki2` (Windows), or `$ANKI_BASE`. It takes profile
 "User 1", or the only profile there is; with several, pick one with `--profile`.
 
-No Anki on this computer? Then kana-anki keeps a collection of its own
+No Anki on this computer? Then genki keeps a collection of its own
 (`collection.anki2` in its data folder), created by the first
-`kana-anki --import deck.apkg`. Plain `kana-anki` then opens it.
+`genki --import deck.apkg`. Plain `genki` then opens it.
 
-kana-anki's data folder (own collection, backups, the text size in `text-scale`) is
+genki's data folder (own collection, backups, the text size in `text-scale`) is
 `$XDG_DATA_HOME/kana-anki`, else `~/.local/share/kana-anki`, on Linux **and
-macOS**, and `%LOCALAPPDATA%\kana-anki` on Windows. It has no config folder;
+macOS**, and `%LOCALAPPDATA%\kana-anki` on Windows (genki was
+first called kana-anki, and the folder kept that name). It has no config folder;
 everything is set with command-line options.
 
 Keys:
@@ -102,10 +103,10 @@ Keys:
 
 Sounds on a card (`[sound:…]`, e.g. from the deck's audio field) play when the
 question is shown and when the answer is turned over, like in Anki; `r` plays
-them again. kana-anki uses a player that is already installed: `afplay` on
+them again. genki uses a player that is already installed: `afplay` on
 macOS; `mpv`, `ffplay` (from ffmpeg), `pw-play` or `paplay` on Linux; `mpv` or
 `ffplay`, else PowerShell, on Windows. If none is found, the deck list says so.
-The sound comes out of the machine kana-anki runs on, so over ssh it plays on
+The sound comes out of the machine genki runs on, so over ssh it plays on
 the remote one. Anki's text-to-speech tags (`{{tts …}}`) are not spoken.
 
 When only learning cards remain (for example a card you answered Again, due
@@ -127,8 +128,8 @@ a lesson field (named Lesson, Lektion, Chapter, Kapitel, 課, …) or by lesson
 tags (`L04`, `lesson_4`, `Lektion-04`, `Minna::04`, `第4課`, …):
 
 ```sh
-kana-anki --split-lessons "Minna no Nihongo"                       # shows the plan only
-kana-anki --split-lessons "Minna no Nihongo" --apply --unlocked 4  # lessons 1–4 open
+genki --split-lessons "Minna no Nihongo"                       # shows the plan only
+genki --split-lessons "Minna no Nihongo" --apply --unlocked 4  # lessons 1–4 open
 ```
 
 `--apply` moves the cards into the lesson decks, locks the lessons after
@@ -144,7 +145,7 @@ lesson before it, or locks it and every lesson after it.
 
 "Locked" is a deck-specific new card limit of 0 ("This deck" in Anki's deck
 options), so Anki desktop and AnkiDroid show no new cards from locked lessons
-either. Unlocking happens when kana-anki shows the deck list.
+either. Unlocking happens when genki shows the deck list.
 
 Which text is drawn large: the first line of each side, if it is at most 16
 characters, contains Japanese and no Latin letters (`日本語`, `ありがとう`, `猫`
@@ -169,7 +170,7 @@ Buffers compiler, which Anki's core needs at build time:
 ```sh
 cd kana-anki
 cargo build --release      # first build takes a few minutes
-./target/release/kana-anki --try-copy
+./target/release/genki --try-copy
 ```
 
 `Cargo.lock` is Anki's own lock file for the pinned tag, so the Anki core
@@ -178,8 +179,8 @@ builds with the dependency versions it was released with.
 To try it without your own collection:
 
 ```sh
-./target/release/kana-anki --make-demo /tmp/demo.anki2
-./target/release/kana-anki --collection /tmp/demo.anki2
+./target/release/genki --make-demo /tmp/demo.anki2
+./target/release/genki --collection /tmp/demo.anki2
 ```
 
 The demo deck has FSRS on, learning steps 1m 10m, relearning steps 5m 10m and
@@ -187,7 +188,7 @@ an easy interval of 4 days.
 
 ## Licence
 
-kana-anki links Anki's core, which is licensed under the GNU AGPL 3.0 or
-later, so kana-anki is licensed under the AGPL 3.0 or later too (the rest of
+genki links Anki's core, which is licensed under the GNU AGPL 3.0 or
+later, so genki is licensed under the AGPL 3.0 or later too (the rest of
 this repository stays MIT). The bundled Noto Sans JP font is under the SIL Open
 Font License 1.1 (`../fyne/fonts/OFL-NotoSansCJK.txt`).

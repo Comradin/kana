@@ -1,4 +1,4 @@
-//! kana-anki: review Anki decks in the terminal.
+//! genki: review Anki decks in the terminal.
 //!
 //! The collection is opened with Anki's own Rust core (rslib), so scheduling
 //! (SM-2 or FSRS, learning and relearning steps, limits, burying) follows the
@@ -21,7 +21,7 @@ use clap::Parser;
 #[command(version, about)]
 struct Args {
     /// Path to a collection.anki2 file. Defaults to the Anki profile's
-    /// collection (see --profile) if Anki is installed, else kana-anki's own
+    /// collection (see --profile) if Anki is installed, else genki's own
     /// in ~/.local/share/kana-anki (%LOCALAPPDATA%\kana-anki on Windows).
     #[arg(long, short)]
     collection: Option<PathBuf>,
