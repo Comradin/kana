@@ -12,6 +12,8 @@ on:
       - "kana-anki/**"
       - "fyne/fonts/NotoSansJP-Regular.otf"
       - ".github/workflows/kana-anki.yml"
+  # release.yml builds genki's release packages from these artifacts.
+  workflow_call:
 
 permissions:
   contents: read

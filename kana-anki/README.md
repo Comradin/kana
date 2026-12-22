@@ -156,6 +156,12 @@ as `漢字(かんじ)` with the reading in grey in plain text.
 Not supported yet: audio, images (shown as `[image]`), type-in answers, sync
 from the terminal (AnkiWeb sync is in rslib and could be added), editing.
 
+## Download
+
+Packages for Linux (x64), macOS (Apple Silicon) and Windows (x64) are attached to the
+`genki-v…` [releases](https://github.com/Comradin/kana/releases?q=genki). They are not signed;
+on macOS run `xattr -d com.apple.quarantine genki` once after unpacking.
+
 ## Building
 
 Needs a recent stable Rust (Anki 26.09 is built with 1.97) and `protoc`, the Protocol
