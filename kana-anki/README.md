@@ -179,6 +179,9 @@ cargo build --release      # first build takes a few minutes
 ./target/release/genki --try-copy
 ```
 
+`make install` builds the same binary and puts it in `~/.local/bin` (elsewhere
+with `PREFIX=/path`); `make` lists the other targets.
+
 `Cargo.lock` is Anki's own lock file for the pinned tag, so the Anki core
 builds with the dependency versions it was released with.
 
