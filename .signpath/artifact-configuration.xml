@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copy of the artifact configuration set up in the SignPath project. SignPath reads its own copy,
+  so change both together. The release workflow uploads Kana.exe as a GitHub artifact (a zip)
+  and passes productVersion; Fyne writes "<version>.1" into the exe (see release.yml).
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="productVersion" />
+  </parameters>
+  <zip-file>
+    <pe-file path="Kana.exe" product-name="Kana" product-version="${productVersion}">
+      <authenticode-sign description="Kana" description-url="https://github.com/Comradin/kana" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

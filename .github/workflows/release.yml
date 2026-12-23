@@ -13,6 +13,8 @@ concurrency:
 permissions:
   contents: write
   pull-requests: write
+  # SignPath fetches the unsigned exe from the workflow's artifacts.
+  actions: read
 
 jobs:
   release-please:
@@ -89,8 +91,43 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           TARGET: ${{ matrix.target }}
         run: |
-          fyne package --os "$TARGET" --release --app-version "$VERSION" \
+          # The exe's product version becomes "$VERSION.1"; the signing step checks it.
+          fyne package --os "$TARGET" --release --app-version "$VERSION" --app-build 1 \
             --src "$PWD/fyne" --executable kana
+
+      # Signing through SignPath Foundation (README, "Code signing policy"). It runs only for
+      # releases and only once the repository variables are set, so unsigned builds keep
+      # working until the project is accepted. Every request waits for manual approval.
+      - name: Upload the unsigned exe for signing
+        id: unsigned
+        if: matrix.target == 'windows' && needs.release-please.outputs.release_created == 'true' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: kana-windows-unsigned
+          path: fyne/Kana.exe
+          if-no-files-found: error
+
+      - name: Sign the exe
+        if: steps.unsigned.outcome == 'success'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          # Leaves time for the manual approval.
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: fyne/signed
+          parameters: |
+            productVersion: "${{ steps.version.outputs.version }}.1"
+
+      - name: Use the signed exe
+        if: steps.unsigned.outcome == 'success'
+        run: |
+          mv -f fyne/signed/Kana.exe fyne/Kana.exe
+          rmdir fyne/signed
 
       - name: Archive and checksum
         id: asset
@@ -143,6 +180,7 @@ jobs:
         run: |
           gh release view "$TAG" --json body -q .body >notes.md
           printf '\nThe macOS build is uploaded separately and may follow shortly.\n' >>notes.md
+          printf '\n[Code signing policy](https://github.com/%s#code-signing-policy)\n' "$GH_REPO" >>notes.md
           gh release edit "$TAG" --notes-file notes.md
 
   # genki (kana-anki/) has releases of its own, tagged genki-v0.x.y.
