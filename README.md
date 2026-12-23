@@ -177,6 +177,28 @@ The builds are not signed, so your system warns about them on first start:
 Each file has a `.sha256` checksum next to it. To verify a download, put both in the same
 folder and run `sha256sum -c <file>.sha256` (macOS: `shasum -a 256 -c <file>.sha256`).
 
+### Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by
+[SignPath Foundation](https://signpath.org). The Windows build is signed once the project is
+accepted; until then it is unsigned as described above.
+
+- Only `Kana.exe`, built from this repository by the [release workflow](.github/workflows/release.yml)
+  on GitHub-hosted runners, is signed. Nothing built elsewhere and no third-party binary is signed.
+  The [artifact configuration](.signpath/artifact-configuration.xml) restricts signing to that file.
+- Every signing request is approved by hand.
+
+Team roles:
+
+- Committers and reviewers: [Marcus Franke](https://github.com/Comradin)
+- Approvers: [Marcus Franke](https://github.com/Comradin)
+
+Changes from anyone outside the team arrive as pull requests and are reviewed before they are
+merged.
+
+Privacy: Kana does not transfer any information to other networked systems. It has no network
+access; settings and progress stay in the local data folder (see [Data Persistence](#data-persistence)).
+
 ## Installation
 
 ### Prerequisites
